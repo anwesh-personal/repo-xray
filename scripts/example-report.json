@@ -1,0 +1,579 @@
+{
+  "scannedAt": "2026-12-21T00:00:00.000Z",
+  "repo": "Fieldnotes Workspace",
+  "coverage": {
+    "provider": "Local checkout",
+    "sourceEligible": 9,
+    "sourceRead": 9
+  },
+  "summary": {
+    "totalFiles": 9,
+    "totalEdges": 14,
+    "runtimeCodeFiles": 9,
+    "circularClusters": 0,
+    "dryViolationClusters": 0,
+    "tierCounts": {
+      "critical": 6,
+      "structural": 3,
+      "cosmetic": 0,
+      "non_critical": 0,
+      "orphans": 0
+    }
+  },
+  "fishbone": [
+    {
+      "rib": "Auth & Security",
+      "topFiles": [
+        {
+          "path": "src/core/session.ts",
+          "tier": "critical",
+          "blastCount": 5,
+          "blastRadiusPct": 55.6,
+          "riskScore": 63
+        }
+      ]
+    },
+    {
+      "rib": "Data & Schema",
+      "topFiles": [
+        {
+          "path": "src/data/schema.ts",
+          "tier": "critical",
+          "blastCount": 8,
+          "blastRadiusPct": 88.9,
+          "riskScore": 81
+        },
+        {
+          "path": "src/data/notes-store.ts",
+          "tier": "critical",
+          "blastCount": 5,
+          "blastRadiusPct": 55.6,
+          "riskScore": 59
+        }
+      ]
+    },
+    {
+      "rib": "Routing & API",
+      "topFiles": [
+        {
+          "path": "src/api/routes.ts",
+          "tier": "structural",
+          "blastCount": 1,
+          "blastRadiusPct": 11.1,
+          "riskScore": 11
+        }
+      ]
+    },
+    {
+      "rib": "Core Logic & State",
+      "topFiles": [
+        {
+          "path": "src/data/accounts.ts",
+          "tier": "critical",
+          "blastCount": 6,
+          "blastRadiusPct": 66.7,
+          "riskScore": 62
+        },
+        {
+          "path": "src/services/exports.ts",
+          "tier": "critical",
+          "blastCount": 3,
+          "blastRadiusPct": 33.3,
+          "riskScore": 45
+        },
+        {
+          "path": "src/services/notes.ts",
+          "tier": "critical",
+          "blastCount": 3,
+          "blastRadiusPct": 33.3,
+          "riskScore": 45
+        },
+        {
+          "path": "src/main.ts",
+          "tier": "structural",
+          "blastCount": 0,
+          "blastRadiusPct": 0,
+          "riskScore": 0
+        }
+      ]
+    },
+    {
+      "rib": "Build & Config",
+      "topFiles": []
+    },
+    {
+      "rib": "UI & Cosmetics",
+      "topFiles": [
+        {
+          "path": "src/ui/dashboard.ts",
+          "tier": "structural",
+          "blastCount": 1,
+          "blastRadiusPct": 11.1,
+          "riskScore": 11
+        }
+      ]
+    }
+  ],
+  "cycles": [],
+  "dryClusters": [],
+  "nodes": [
+    {
+      "path": "src/data/schema.ts",
+      "ext": ".ts",
+      "lines": 2,
+      "tier": "critical",
+      "domain": "Data & Schema",
+      "inDegree": 2,
+      "outDegree": 0,
+      "blastCount": 8,
+      "blastRadiusPct": 88.9,
+      "riskScore": 81,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [],
+      "directImporters": [
+        "src/data/accounts.ts",
+        "src/data/notes-store.ts"
+      ],
+      "impactedFiles": [
+        "src/api/routes.ts",
+        "src/core/session.ts",
+        "src/data/accounts.ts",
+        "src/data/notes-store.ts",
+        "src/main.ts",
+        "src/services/exports.ts",
+        "src/services/notes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/api/routes.ts",
+          "hop": 3
+        },
+        {
+          "path": "src/core/session.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/data/accounts.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/data/notes-store.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/main.ts",
+          "hop": 4
+        },
+        {
+          "path": "src/services/exports.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/services/notes.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/ui/dashboard.ts",
+          "hop": 3
+        }
+      ],
+      "maxBlastDepth": 4
+    },
+    {
+      "path": "src/core/session.ts",
+      "ext": ".ts",
+      "lines": 2,
+      "tier": "critical",
+      "domain": "Auth & Security",
+      "inDegree": 3,
+      "outDegree": 1,
+      "blastCount": 5,
+      "blastRadiusPct": 55.6,
+      "riskScore": 63,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/data/accounts.ts"
+      ],
+      "directImporters": [
+        "src/api/routes.ts",
+        "src/services/exports.ts",
+        "src/services/notes.ts"
+      ],
+      "impactedFiles": [
+        "src/api/routes.ts",
+        "src/main.ts",
+        "src/services/exports.ts",
+        "src/services/notes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/api/routes.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/main.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/services/exports.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/services/notes.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/ui/dashboard.ts",
+          "hop": 2
+        }
+      ],
+      "maxBlastDepth": 2
+    },
+    {
+      "path": "src/data/accounts.ts",
+      "ext": ".ts",
+      "lines": 2,
+      "tier": "critical",
+      "domain": "Core Logic & State",
+      "inDegree": 1,
+      "outDegree": 1,
+      "blastCount": 6,
+      "blastRadiusPct": 66.7,
+      "riskScore": 62,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/data/schema.ts"
+      ],
+      "directImporters": [
+        "src/core/session.ts"
+      ],
+      "impactedFiles": [
+        "src/api/routes.ts",
+        "src/core/session.ts",
+        "src/main.ts",
+        "src/services/exports.ts",
+        "src/services/notes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/api/routes.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/core/session.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/main.ts",
+          "hop": 3
+        },
+        {
+          "path": "src/services/exports.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/services/notes.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/ui/dashboard.ts",
+          "hop": 3
+        }
+      ],
+      "maxBlastDepth": 3
+    },
+    {
+      "path": "src/data/notes-store.ts",
+      "ext": ".ts",
+      "lines": 2,
+      "tier": "critical",
+      "domain": "Data & Schema",
+      "inDegree": 2,
+      "outDegree": 1,
+      "blastCount": 5,
+      "blastRadiusPct": 55.6,
+      "riskScore": 59,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/data/schema.ts"
+      ],
+      "directImporters": [
+        "src/services/exports.ts",
+        "src/services/notes.ts"
+      ],
+      "impactedFiles": [
+        "src/api/routes.ts",
+        "src/main.ts",
+        "src/services/exports.ts",
+        "src/services/notes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/api/routes.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/main.ts",
+          "hop": 3
+        },
+        {
+          "path": "src/services/exports.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/services/notes.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/ui/dashboard.ts",
+          "hop": 2
+        }
+      ],
+      "maxBlastDepth": 3
+    },
+    {
+      "path": "src/services/exports.ts",
+      "ext": ".ts",
+      "lines": 3,
+      "tier": "critical",
+      "domain": "Core Logic & State",
+      "inDegree": 2,
+      "outDegree": 2,
+      "blastCount": 3,
+      "blastRadiusPct": 33.3,
+      "riskScore": 45,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/data/notes-store.ts",
+        "src/core/session.ts"
+      ],
+      "directImporters": [
+        "src/api/routes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "impactedFiles": [
+        "src/api/routes.ts",
+        "src/main.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/api/routes.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/main.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/ui/dashboard.ts",
+          "hop": 1
+        }
+      ],
+      "maxBlastDepth": 2
+    },
+    {
+      "path": "src/services/notes.ts",
+      "ext": ".ts",
+      "lines": 3,
+      "tier": "critical",
+      "domain": "Core Logic & State",
+      "inDegree": 2,
+      "outDegree": 2,
+      "blastCount": 3,
+      "blastRadiusPct": 33.3,
+      "riskScore": 45,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/data/notes-store.ts",
+        "src/core/session.ts"
+      ],
+      "directImporters": [
+        "src/api/routes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "impactedFiles": [
+        "src/api/routes.ts",
+        "src/main.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/api/routes.ts",
+          "hop": 1
+        },
+        {
+          "path": "src/main.ts",
+          "hop": 2
+        },
+        {
+          "path": "src/ui/dashboard.ts",
+          "hop": 1
+        }
+      ],
+      "maxBlastDepth": 2
+    },
+    {
+      "path": "src/api/routes.ts",
+      "ext": ".ts",
+      "lines": 4,
+      "tier": "structural",
+      "domain": "Routing & API",
+      "inDegree": 1,
+      "outDegree": 3,
+      "blastCount": 1,
+      "blastRadiusPct": 11.1,
+      "riskScore": 11,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/core/session.ts",
+        "src/services/exports.ts",
+        "src/services/notes.ts"
+      ],
+      "directImporters": [
+        "src/main.ts"
+      ],
+      "impactedFiles": [
+        "src/main.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/main.ts",
+          "hop": 1
+        }
+      ],
+      "maxBlastDepth": 1
+    },
+    {
+      "path": "src/ui/dashboard.ts",
+      "ext": ".ts",
+      "lines": 3,
+      "tier": "structural",
+      "domain": "UI & Cosmetics",
+      "inDegree": 1,
+      "outDegree": 2,
+      "blastCount": 1,
+      "blastRadiusPct": 11.1,
+      "riskScore": 11,
+      "churn": 0,
+      "isEntrypoint": false,
+      "isOrphan": false,
+      "imports": [
+        "src/services/notes.ts",
+        "src/services/exports.ts"
+      ],
+      "directImporters": [
+        "src/main.ts"
+      ],
+      "impactedFiles": [
+        "src/main.ts"
+      ],
+      "blastHops": [
+        {
+          "path": "src/main.ts",
+          "hop": 1
+        }
+      ],
+      "maxBlastDepth": 1
+    },
+    {
+      "path": "src/main.ts",
+      "ext": ".ts",
+      "lines": 3,
+      "tier": "structural",
+      "domain": "Core Logic & State",
+      "inDegree": 0,
+      "outDegree": 2,
+      "blastCount": 0,
+      "blastRadiusPct": 0,
+      "riskScore": 0,
+      "churn": 0,
+      "isEntrypoint": true,
+      "isOrphan": false,
+      "imports": [
+        "src/api/routes.ts",
+        "src/ui/dashboard.ts"
+      ],
+      "directImporters": [],
+      "impactedFiles": [],
+      "blastHops": [],
+      "maxBlastDepth": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "src/api/routes.ts",
+      "to": "src/core/session.ts"
+    },
+    {
+      "from": "src/api/routes.ts",
+      "to": "src/services/exports.ts"
+    },
+    {
+      "from": "src/api/routes.ts",
+      "to": "src/services/notes.ts"
+    },
+    {
+      "from": "src/core/session.ts",
+      "to": "src/data/accounts.ts"
+    },
+    {
+      "from": "src/data/accounts.ts",
+      "to": "src/data/schema.ts"
+    },
+    {
+      "from": "src/data/notes-store.ts",
+      "to": "src/data/schema.ts"
+    },
+    {
+      "from": "src/main.ts",
+      "to": "src/api/routes.ts"
+    },
+    {
+      "from": "src/main.ts",
+      "to": "src/ui/dashboard.ts"
+    },
+    {
+      "from": "src/services/exports.ts",
+      "to": "src/data/notes-store.ts"
+    },
+    {
+      "from": "src/services/exports.ts",
+      "to": "src/core/session.ts"
+    },
+    {
+      "from": "src/services/notes.ts",
+      "to": "src/data/notes-store.ts"
+    },
+    {
+      "from": "src/services/notes.ts",
+      "to": "src/core/session.ts"
+    },
+    {
+      "from": "src/ui/dashboard.ts",
+      "to": "src/services/notes.ts"
+    },
+    {
+      "from": "src/ui/dashboard.ts",
+      "to": "src/services/exports.ts"
+    }
+  ]
+}
