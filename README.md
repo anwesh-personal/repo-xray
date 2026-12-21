@@ -1,42 +1,43 @@
 # Repo X-Ray
 
-A free developer tool from [AI Standards](https://www.aistandards.inc/). Map a repository before you refactor it or hand it to an agent. X-Ray shows how files connect and which parts of the codebase a change could affect.
+Explore the files a change could affect before asking an agent to refactor them. A free tool from [AI Standards](https://www.aistandards.inc/).
 
-- **Dependencies and risk map** show resolved imports and the files with the most downstream dependents.
-- **Blast radius** lets you search the inventory and inspect transitive dependents.
-- **Code health** lists detected import cycles, repeated code blocks, and unreferenced file candidates.
-- **Export impact brief** downloads Markdown with the scan scope, revision when available, and highest-impact files. The JSON export includes the graph.
+**[Download the ZIP](https://github.com/anwesh-personal/repo-xray/archive/refs/heads/main.zip)**, unzip it and open `index.html`. No installation is needed for a public GitHub or GitLab repository. Select **Analyze repository** to scan [X-Ray itself](https://github.com/anwesh-personal/repo-xray) or paste your own link. The Fieldnotes graph is an offline example.
 
-The report describes static imports resolved from the files read. Browser scans report their coverage. A file with no detected dependents can still have callers that resolve at runtime.
+![Repo X-Ray showing an interactive dependency graph and the highest-impact files](docs/preview.png)
 
-## Quick start
+## Follow a change
 
-The Git field starts with [this repository](https://github.com/anwesh-personal/repo-xray). Select **Analyze repository** to inspect it, or paste a Git URL of your own.
+- **Dependencies** shows which files import each other. Drag individual files, pan the canvas, pinch or zoom, and use **Fit** to recenter or **Reset** to restore the layout. Select a file with Enter and move it with the arrow keys. The overview prioritizes connected files. **Show more** displays up to 48 at once. Search and the file picker cover the full index.
+- **Blast radius** traces the shortest known paths from a file to its runtime dependents. Follow a dot, filter direct or indirect effects, or choose an import to investigate. The plot groups three or more hops on the outer ring. The list keeps each exact distance, including files beyond the plot’s capacity. Motion can be paused.
+- **Risk map** groups files by subsystem. **Code health** lists possible import cycles, repeated code blocks and unreferenced files.
+- **Export impact brief** saves a Markdown handoff with coverage, revision when available, and priority files. JSON contains the graph.
 
-Open `index.html`, paste a public GitHub or GitLab repository URL, and select **Analyze repository**. The Fieldnotes example is available as soon as the page opens. For a local or private repository, run the local engine.
+## Read the scope first
 
-Requires only stock Node.js (`node >= 18`) and `git`. Zero `npm install` needed!
+X-Ray uses static patterns for JavaScript, TypeScript, Python, Rust and Go. Runtime resolution, aliases and generated code can change the real impact. The browser reads up to 180 GitHub sources under 400 KB, or 160 GitLab sources from up to five pages of the tree. It shows how many sources were read. A partial scan can miss connections. For larger projects use the local engine, which skips symlinks, common generated folders and files over 1.5 MB.
+
+## Local and private repositories
+
+Use Node.js 18 or later and Git. Run the following from this source folder.
 
 ```bash
-# 1. Clone the project
-git clone https://github.com/anwesh-personal/repo-xray.git
-cd repo-xray
-
-# 2. Launch the Live Browser HUD (paste any GitHub/GitLab/Bitbucket URL in the top bar!)
 node scripts/serve.mjs
-# Open http://127.0.0.1:7788 in your browser
+# Open http://127.0.0.1:7788 and enter a local directory or a Git URL.
 
-# 3. Or run headless via CLI to generate standalone artifacts
-node scripts/xray.mjs https://github.com/expressjs/express --out ./xray-express
-
-# 4. Open any standalone xray.html directly (even via file://, the top URL bar can scan public GitHub & GitLab repos directly in the browser!)
-open ./xray-express/xray.html
-
-# 5. Run the built-in verification test suite
-node scripts/test-xray.mjs
+# Or generate standalone HTML, Markdown and JSON from the command line.
+node scripts/xray.mjs . --out ../xray-report
 ```
 
----
+Use Git’s credential manager or SSH for private repositories. Keep reports private when they contain internal paths or source excerpts. Opening the standalone HTML shows the bundled example offline. Submitting a public link contacts the Git provider.
+
+## Verify the build
+
+```bash
+node scripts/test-xray.mjs
+node scripts/test-serve.mjs
+node scripts/build-example.mjs
+```
 
 ## Installing as an AI Agent Skill (Antigravity / Claude Code / Cursor)
 

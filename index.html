@@ -304,22 +304,118 @@ input::placeholder { color: #a0afc5; opacity: 1; }
 .legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: .3rem; }
 
 .stage-shell { position: relative; min-width: 0; height: clamp(330px, 40vw, 575px); overflow: hidden; border: 1px solid var(--edge); border-radius: 9px; background: radial-gradient(#355473 1px, transparent 1px) #0b121d; background-size: 22px 22px; cursor: grab; touch-action: pan-y; }
-#flow-stage:not(.fullscreen) { height: clamp(310px, calc(184px + 46px * var(--graph-rows, 4)), 620px); }
 .stage-shell.fullscreen, .hex-radar-shell.fullscreen { position: fixed; inset: 1rem; z-index: 100; height: auto; }
 .stage-shell:active { cursor: grabbing; }
 .stage-toolbar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .3rem; position: absolute; top: .45rem; right: .45rem; left: .45rem; z-index: 1; pointer-events: none; }
 .stage-toolbar .tool-btn { min-height: 34px; pointer-events: auto; padding-inline: .6rem; }
 .graph-mount { height: 100%; padding: 3.15rem .4rem .5rem; }
 .graph-mount svg { display: block; width: 100%; height: 100%; }
-.node-group { cursor: pointer; }
-.node-group:focus-visible rect, .node-group:hover rect { stroke: var(--mint); stroke-width: 2.2; }
-.graph-empty { display: grid; place-items: center; height: 100%; padding: .5rem; color: var(--muted); }
+/* Dependency canvas. */
+#flow-stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #080f1a;
+  cursor: default;
+  height: clamp(570px, 46vw, 640px);
+  container-type: inline-size;
+}
+#flow-stage.fullscreen { height: auto; box-shadow: 0 0 0 2rem #03060df0; }
+body:has(#flow-stage.fullscreen) { overflow: hidden; }
+#flow-stage .stage-toolbar, .flow-status {
+  position: static;
+  justify-content: space-between;
+  align-items: center;
+  gap: .55rem;
+  padding: .55rem .7rem;
+  background: #101a29;
+  border-bottom: 1px solid var(--edge);
+  pointer-events: auto;
+}
+.flow-filter { display: flex; flex: 1 1 125px; position: relative; align-items: center; max-width: 240px; }
+.flow-filter svg { position: absolute; left: .65rem; color: var(--muted); pointer-events: none; }
+#flow-search { min-height: 34px; width: 100%; padding: .4rem .55rem .4rem 2rem; font-size: .78rem; border-color: #33485f; }
+.flow-controls { display: flex; gap: .25rem; align-items: center; }
+#flow-zoom, #flow-counts { font: 500 .69rem/1.4 var(--mono); color: var(--cyan); }
+#flow-zoom { min-width: 4ch; text-align: center; }
+#flow-stage .tool-btn { min-width: 34px; min-height: 34px; font-size: .76rem; }
+#flow-stage .tool-btn[aria-label^="Zoom"] { font-size: 1rem; line-height: 1; }
+.flow-status { min-height: 54px; display: flex; flex-wrap: wrap; font-size: .73rem; color: var(--muted); border: 0; border-top: 1px solid var(--edge); }
+.flow-status .tool-btn { padding: .24rem .55rem; }
+#flow-blast { display: block; min-width: 0; max-width: min(100%, 290px); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--mint); }
+#flow-stage #flow-more { min-height: 28px; }
+#flow-svg-mount {
+  min-height: 0;
+  position: relative;
+  padding: 0;
+  outline-offset: -2px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, #10323d70 0%, transparent 74%),
+    radial-gradient(#32506c88 .85px, transparent 1px) center / 20px 20px;
+}
+#flow-svg-mount svg { overflow: hidden; }
+#flow-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; color: var(--muted); text-align: center; }
+#flow-svg-mount .node-group { cursor: grab; outline: none; }
+#flow-svg-mount .node-group:active, #flow-svg-mount:active { cursor: grabbing; }
+#flow-svg-mount .node-card { stroke: #43617a; stroke-width: 1.25; fill: url(#flow-face); }
+#flow-svg-mount .node-group[data-link="dependent"] .node-card { stroke: var(--rose); fill: #321e30; }
+#flow-svg-mount .node-group[data-link="import"] .node-card { stroke: var(--mint); fill: #0e3033; }
+#flow-svg-mount .node-group[aria-pressed="true"] .node-card { fill: #0d3a3b; stroke: var(--mint); stroke-width: 2; filter: drop-shadow(0 0 8px #00f5a046); }
+#flow-svg-mount .node-group:is(:focus-visible,:hover) .node-card { stroke: #d8fcff; stroke-width: 2; }
+.flow-name { font: 650 14px var(--sans); fill: var(--fg); }
+.flow-dir { font: 500 11px var(--mono); fill: #abbfd4; }
+.flow-edge { fill: none; color: #67c2d6; pointer-events: none; }
+.flow-edge path:first-child { stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; opacity: .78; marker-end: url(#flow-arrow); }
+.flow-edge[data-link="import"] { color: var(--mint); }
+.flow-edge[data-link="import"] path:first-child { marker-end: url(#flow-import); }
+.flow-edge[data-link="dependent"] { color: var(--rose); }
+.flow-edge[data-link="dependent"] path:first-child { marker-end: url(#flow-dependent); }
+.flow-edge:is([data-link="import"],[data-link="dependent"]) path:first-child { stroke-width: 2.1; opacity: 1; }
+#flow-svg-mount [data-link="dim"] { opacity: .35; }
+#flow-svg-mount .node-group:is(:hover,:focus-visible) { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .flow-edge, #flow-svg-mount .node-group { transition: opacity .16s ease; }
+  .flow-edge:not([data-link="dim"]) path.flow-stream {
+    stroke: #d3fbff;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-dasharray: 6 90;
+    animation: flow-stream 1.55s linear infinite;
+    animation-delay: var(--phase);
+  }
+}
+@keyframes flow-stream { to { stroke-dashoffset: -96; } }
 .graph-inspector { margin-top: .8rem; }
 .graph-inspector h3 { margin-bottom: .35rem; overflow-wrap: anywhere; font-size: 1rem; }
-.graph-inspector dl { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin: .8rem 0; }
-.graph-inspector dt { color: var(--muted); font-size: .68rem; }
-.graph-inspector dd { font-weight: 700; }
-.graph-inspector .tool-btn { margin-top: .6rem; }
+.graph-inspector dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem .75rem; align-items: center; margin: .8rem 0; }
+.graph-inspector dt { color: var(--muted); font-size: .8rem; }
+.graph-inspector dd { font: 500 .82rem var(--mono); text-align: right; }
+.graph-inspector .tool-btn { margin: .65rem .25rem .25rem 0; }
+#open-file-impact { color: var(--mint); }
+.graph-inspector details { margin-top: .65rem; font-size: .8rem; }
+.graph-inspector summary { cursor: pointer; }
+.graph-inspector details .shortlist { max-height: 190px; overflow: auto; }
+@container (max-width: 500px) {
+  #flow-stage .stage-toolbar, #flow-stage .flow-status { padding: .45rem; gap: .4rem; }
+  .flow-filter, .flow-controls { flex-basis: 100%; max-width: none; justify-content: space-between; }
+  #flow-stage .flow-status { min-height: 82px; }
+  #flow-search { font-size: 16px; }
+  #flow-stage .tool-btn { padding-inline: .36rem; }
+  #flow-stage .flow-controls .tool-btn { flex: auto; padding-inline: .24rem; }
+  #flow-stage .flow-name { font-size: 13.5px; }
+  #flow-stage.fullscreen .flow-controls .tool-btn { font-size: .7rem; }
+  #flow-stage.fullscreen .flow-controls [data-expand] { font-size: 0; }
+  #flow-stage.fullscreen .flow-controls [data-expand]::after { content: 'Exit'; font-size: .74rem; }
+}
+@media (max-width: 960px) {
+  #view-flowchart .canvas-layout { grid-template-columns: minmax(0,1fr); }
+  #view-flowchart .canvas-layout > aside { grid-row: auto; }
+  #flow-stage:not(.fullscreen) { height: clamp(627px, 80svh, 710px); }
+}
+
 .floating-card select { width: 100%; margin-top: .3rem; font-size: max(.85rem, 16px); }
 .shortlist { display: grid; gap: .34rem; margin: .55rem 0 0; padding: 0; list-style: none; }
 .shortlist button { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .55rem .6rem; width: 100%; border: 1px solid var(--edge); border-radius: 6px; color: var(--fg); background: #101a28; text-align: left; }
@@ -557,6 +653,74 @@ html[data-theme="light"] .brand-mark__glow {
     opacity: 0 !important;
   }
 }
+
+/* Blast radius — runtime dependents grouped by their shortest import path. */
+#view-blast .shockwave-panel { padding: 0; overflow: hidden; }
+.blast-top, .blast-tools, .blast-caption, .blast-tabs { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; }
+.blast-top { justify-content:space-between; padding:1rem 1.25rem; border-bottom:1px solid var(--edge); background:linear-gradient(110deg,#112132,#0e1421); }
+.blast-top > div { min-width:0; }
+.blast-top h3 { font-size:clamp(.95rem,1.6vw,1.21rem); margin:.32rem 0 .15rem; }
+.blast-caption { text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font:500 .66rem var(--mono); }
+.blast-body { display:grid; grid-template-columns:minmax(0,45%) minmax(0,1fr); }
+.blast-body .radar-stage { position:relative; margin:0; padding:1rem .4rem .85rem; background:radial-gradient(ellipse at 50% 45%,#092330aa,transparent 74%),radial-gradient(#233648 1px,transparent 1px) 0 0/20px 20px,#070f1a; }
+.blast-readout,.blast-depth { position:absolute; top:1rem; display:grid; font:.68rem/1.5 var(--mono); color:var(--muted); }
+.blast-readout { left:1.12rem; }
+.blast-depth { right:1.12rem; text-align:right; }
+.blast-readout b,.blast-depth b { color:var(--fg); font-size:1.25rem; }
+.blast-readout b { color:var(--mint); }
+.blast-body .radar-stage svg { display:block; width:min(100%,350px); overflow:visible; }
+.radar-sweep,.blast-wave { transform-origin:0 0; transform-box:view-box; pointer-events:none; }
+@keyframes impact-turn { from { transform:rotate(-65deg) } to { transform:rotate(295deg) } }
+@keyframes impact-wave { from { r:9px; opacity:.9 } 90% { opacity:.38 } to { r:143px; opacity:0 } }
+@keyframes impact-ping { 0%, 100% { opacity:.75; r:10px } 18%, 90% { opacity:.16; r:8px } }
+#shockwave-inspector .radar-sweep { animation:impact-turn 5.6s linear infinite !important; }
+#shockwave-inspector .blast-wave { animation:impact-wave 2.8s linear infinite !important; }
+#shockwave-inspector .hit-bloom { animation:impact-ping 2.8s linear var(--lag) infinite !important; }
+#shockwave-inspector.is-paused :is(.radar-sweep, .blast-wave, .hit-bloom) { animation-play-state:paused !important; }
+.blast-trace { stroke:#87bfce; stroke-width:1.2; stroke-opacity:.5; }
+.blast-trace.traced { stroke:var(--mint); stroke-width:2.6; stroke-opacity:1; }
+.blast-target { cursor:pointer; }
+.blast-target.traced .hit-core,.blast-target:focus-visible .hit-core { stroke:#fff; stroke-width:2; filter:drop-shadow(0 0 6px var(--lit)); }
+.trace-detail,.radar-stage small { max-width:100%; text-align:center; padding:.35rem .7rem; color:#b8d5df; font:500 .71rem/1.55 var(--mono); overflow-wrap:anywhere; }
+.trace-detail { min-height:3.25rem; }
+.blast-results { min-width:0; padding:1.15rem; border-left:1px solid var(--edge); }
+.blast-rings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.55rem; }
+.blast-rings button,.blast-tabs button,.blast-file { color:var(--fg); text-align:left; background:transparent; border:none; padding:.6rem 0; font-weight:600; font-size:.82rem; }
+.blast-rings button { background:#101c2c; border:1px solid var(--edge); padding:.65rem .75rem; border-radius:7px; display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; justify-content:space-between; }
+.blast-rings button:is(:hover,[aria-pressed=true]) { border-color:var(--lit); }
+.blast-rings strong { color:var(--lit); font:600 1.24rem var(--mono); }
+.blast-rings i { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--lit); margin-right:.4rem; }
+.blast-tabs { border-bottom:1px solid var(--edge); margin-top:.65rem; gap:.8rem; }
+.blast-tabs button { color:var(--muted); border-bottom:2px solid transparent; }
+.blast-tabs button:is(:hover,[aria-pressed=true]) { color:var(--mint); border-color:var(--mint); }
+.blast-list { max-height:305px; overflow:auto; scrollbar-color:#344b60 transparent; }
+.blast-file { display:grid; grid-template-columns:minmax(0,1fr) auto 15px; width:100%; align-items:center; border-bottom:1px solid var(--edge); gap:.65rem; padding:.6rem .45rem; font:500 .75rem var(--mono); overflow-wrap:anywhere; }
+.blast-file:is(:hover,:focus-visible,.traced) { color:var(--mint); background:#132a32; }
+.blast-file:last-child { border-bottom:none; }
+#file-inventory { margin-top:1.4rem; scroll-margin:1rem; }
+#view-blast .table-scroll { max-height:60vh; }
+#view-blast th { position:sticky; top:0; }
+#view-blast .file-row.selected .file-link { color:var(--mint); }
+#more-files { margin-top:.75rem; }
+@media(max-width:1050px) {
+  .blast-body .radar-stage { padding-top:3.8rem; }
+  .blast-rings button { font-size:.75rem; padding:.55rem; }
+}
+@media(max-width:760px) {
+  .blast-body { grid-template-columns:minmax(0,1fr); }
+  .blast-results { border-left:0; border-top:1px solid var(--edge); padding:.8rem; }
+  .blast-top { padding:.85rem; }
+  .blast-readout,.blast-depth { display:flex; gap:.4rem; align-items:baseline; font-size:.61rem; }
+  .blast-readout b,.blast-depth b { font-size:1rem; }
+  .blast-body .radar-stage { padding-top:2.7rem; }
+  .blast-body .radar-stage svg { width:min(100%,300px); }
+  .blast-rings button { display:grid; gap:.2rem; font-size:.69rem; padding:.45rem; justify-items:start; }
+  .blast-rings i { margin-right:.22rem; }
+  .blast-tabs { gap:.55rem; }
+  .blast-tabs button { font-size:.78rem; }
+}
+
+.report-identity h2:focus-visible { outline:none; text-decoration:underline; text-decoration-color:var(--accent); text-decoration-thickness:2px; text-underline-offset:.15em; }
 </style>
 </head>
 <body class="xray sample-report">
@@ -645,7 +809,7 @@ html[data-theme="light"] .brand-mark__glow {
     <section class="wrap report-workspace" aria-labelledby="hud-repo-title">
       <header class="report-head">
         <div class="report-identity">
-          <p class="report-kicker" id="report-kicker">Sample repository</p>
+          <p class="report-kicker" id="report-kicker">Example graph · Select Analyze repository to scan the Git URL</p>
           <h2 id="hud-repo-title"></h2>
           <p class="sub-meta" id="hud-repo-sub"></p>
         </div>
@@ -673,23 +837,49 @@ html[data-theme="light"] .brand-mark__glow {
             <span><i class="legend-dot" style="background:var(--critical)" aria-hidden="true"></i>Critical</span>
             <span><i class="legend-dot" style="background:var(--structural)" aria-hidden="true"></i>Structural</span>
             <span><i class="legend-dot" style="background:var(--cosmetic)" aria-hidden="true"></i>UI and styles</span>
+            <span><i class="legend-dot" style="background:var(--muted)" aria-hidden="true"></i>Non-critical</span>
           </div>
         </div>
         <div class="canvas-layout">
           <div class="stage-shell" id="flow-stage">
             <div class="stage-toolbar">
-              <button class="tool-btn" aria-label="Zoom graph in" onclick="zoomStage('flow', 1.2)">+</button>
-              <button class="tool-btn" aria-label="Zoom graph out" onclick="zoomStage('flow', 0.82)">−</button>
-              <button class="tool-btn" onclick="resetStage('flow')">Fit</button>
-              <button class="tool-btn" onclick="clearFlowFocus()">Clear</button>
-              <button class="tool-btn" data-expand aria-pressed="false" onclick="toggleFullscreen('flow-stage')">Expand</button>
+              <label class="flow-filter">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
+                <input id="flow-search" type="search" aria-label="Filter graph by file path" placeholder="Filter paths…" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="flow-controls">
+                <button class="tool-btn" aria-label="Zoom graph out" title="Zoom out (−)" onclick="flowGraph.zoom(1 / 1.25)">−</button>
+                <output id="flow-zoom" aria-live="off" aria-label="Zoom level"></output>
+                <button class="tool-btn" aria-label="Zoom graph in" title="Zoom in (+)" onclick="flowGraph.zoom(1.25)">+</button>
+                <button class="tool-btn" title="Fit all visible files (0)" onclick="flowGraph.fit()">Fit</button>
+                <button class="tool-btn" title="Restore the original layout and clear filters" onclick="flowGraph.reset()">Reset</button>
+                <button class="tool-btn" data-expand aria-pressed="false" onclick="toggleFullscreen('flow-stage')">Expand</button>
+              </div>
             </div>
-            <div id="flow-svg-mount" class="graph-mount"></div>
+            <div id="flow-svg-mount" class="graph-mount" tabindex="0" role="group" aria-label="Interactive dependency graph" aria-describedby="flow-help">
+              <p class="sr-only" id="flow-help">Arrows point from a file to its imports. Drag a file to move it or the canvas to pan. Use pinch or Control and scroll to zoom. On the keyboard, press plus or minus to zoom and zero to fit. Arrow keys move a focused file or pan the canvas. Enter selects a file.</p>
+              <svg aria-label="Repository dependency graph" role="group">
+                <defs>
+                  <linearGradient id="flow-face" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#1d3044"/><stop offset="1" stop-color="#111f30"/></linearGradient>
+                  <marker id="flow-arrow" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5"><path d="M0 0 10 5 0 10 2 5Z" fill="#6ecadd"/></marker>
+                  <marker id="flow-import" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5"><path d="M0 0 10 5 0 10 2 5Z" fill="var(--mint)"/></marker>
+                  <marker id="flow-dependent" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5"><path d="M0 0 10 5 0 10 2 5Z" fill="var(--rose)"/></marker>
+                </defs>
+                <g id="flow-pan-group"></g>
+              </svg>
+              <p id="flow-empty" hidden></p>
+            </div>
+            <div class="flow-status">
+              <span id="flow-counts" role="status"></span>
+              <button class="tool-btn" id="flow-more" aria-pressed="false" hidden>Show more</button>
+              <span id="flow-tips">Drag files or canvas · Arrows point to imports</span>
+              <button class="tool-btn" id="flow-blast" hidden></button>
+            </div>
           </div>
           <aside class="floating-card">
             <div class="panel-heading"><h3>File inspector</h3></div>
-            <label class="field-label" for="flow-file-select">File in graph
-              <select id="flow-file-select" onchange="selectFlowNode(this.value)"></select>
+            <label class="field-label" for="flow-file-select">Find an indexed file
+              <select id="flow-file-select" onchange="flowGraph.select(this.value)"></select>
             </label>
             <div id="flow-hud-card" class="graph-inspector" aria-live="polite"></div>
           </aside>
@@ -710,6 +900,8 @@ html[data-theme="light"] .brand-mark__glow {
       </section>
 
       <section id="view-blast" class="view" aria-label="Blast radius">
+        <section class="glass-panel shockwave-panel" id="shockwave-inspector" aria-label="Selected file details"></section>
+        <div id="file-inventory" class="panel-heading"><h3>File inventory</h3><span id="file-total" class="sub-meta" role="status"></span></div>
         <div class="control-bar">
           <input type="search" id="search-box" class="search-input" aria-label="Search files" placeholder="Search path or subsystem" oninput="renderTable()">
           <button class="pill-btn active" aria-pressed="true" onclick="setTierFilter('all', this)">All</button>
@@ -719,14 +911,14 @@ html[data-theme="light"] .brand-mark__glow {
           <button class="pill-btn" aria-pressed="false" onclick="setTierFilter('non_critical', this)">Other</button>
           <button class="pill-btn" aria-pressed="false" onclick="setTierFilter('orphan', this)">Orphans</button>
         </div>
-        <div class="explorer-layout">
+        <div class="inventory-layout">
           <div class="glass-panel table-scroll">
             <table>
               <thead><tr><th scope="col">File</th><th scope="col">Tier</th><th scope="col">Subsystem</th><th scope="col">Dependents</th><th scope="col">Fan-in / out</th></tr></thead>
               <tbody id="files-tbody"></tbody>
             </table>
           </div>
-          <aside class="glass-panel shockwave-panel" id="shockwave-inspector" aria-label="Selected file details"></aside>
+          <button class="tool-btn" type="button" id="more-files" hidden>Show more files</button>
         </div>
       </section>
 
@@ -1061,17 +1253,636 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 let REPORT = {"scannedAt":"2026-12-21T00:00:00.000Z","repo":"Fieldnotes Workspace","coverage":{"provider":"Local checkout","sourceEligible":9,"sourceRead":9},"summary":{"totalFiles":9,"totalEdges":14,"runtimeCodeFiles":9,"circularClusters":0,"dryViolationClusters":0,"tierCounts":{"critical":6,"structural":3,"cosmetic":0,"non_critical":0,"orphans":0}},"fishbone":[{"rib":"Auth & Security","topFiles":[{"path":"src/core/session.ts","tier":"critical","blastCount":5,"blastRadiusPct":55.6,"riskScore":63}]},{"rib":"Data & Schema","topFiles":[{"path":"src/data/schema.ts","tier":"critical","blastCount":8,"blastRadiusPct":88.9,"riskScore":81},{"path":"src/data/notes-store.ts","tier":"critical","blastCount":5,"blastRadiusPct":55.6,"riskScore":59}]},{"rib":"Routing & API","topFiles":[{"path":"src/api/routes.ts","tier":"structural","blastCount":1,"blastRadiusPct":11.1,"riskScore":11}]},{"rib":"Core Logic & State","topFiles":[{"path":"src/data/accounts.ts","tier":"critical","blastCount":6,"blastRadiusPct":66.7,"riskScore":62},{"path":"src/services/exports.ts","tier":"critical","blastCount":3,"blastRadiusPct":33.3,"riskScore":45},{"path":"src/services/notes.ts","tier":"critical","blastCount":3,"blastRadiusPct":33.3,"riskScore":45},{"path":"src/main.ts","tier":"structural","blastCount":0,"blastRadiusPct":0,"riskScore":0}]},{"rib":"Build & Config","topFiles":[]},{"rib":"UI & Cosmetics","topFiles":[{"path":"src/ui/dashboard.ts","tier":"structural","blastCount":1,"blastRadiusPct":11.1,"riskScore":11}]}],"cycles":[],"dryClusters":[],"nodes":[{"path":"src/data/schema.ts","ext":".ts","lines":2,"tier":"critical","domain":"Data & Schema","inDegree":2,"outDegree":0,"blastCount":8,"blastRadiusPct":88.9,"riskScore":81,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":[],"directImporters":["src/data/accounts.ts","src/data/notes-store.ts"],"impactedFiles":["src/api/routes.ts","src/core/session.ts","src/data/accounts.ts","src/data/notes-store.ts","src/main.ts","src/services/exports.ts","src/services/notes.ts","src/ui/dashboard.ts"],"blastHops":[{"path":"src/api/routes.ts","hop":3},{"path":"src/core/session.ts","hop":2},{"path":"src/data/accounts.ts","hop":1},{"path":"src/data/notes-store.ts","hop":1},{"path":"src/main.ts","hop":4},{"path":"src/services/exports.ts","hop":2},{"path":"src/services/notes.ts","hop":2},{"path":"src/ui/dashboard.ts","hop":3}],"maxBlastDepth":4},{"path":"src/core/session.ts","ext":".ts","lines":2,"tier":"critical","domain":"Auth & Security","inDegree":3,"outDegree":1,"blastCount":5,"blastRadiusPct":55.6,"riskScore":63,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/data/accounts.ts"],"directImporters":["src/api/routes.ts","src/services/exports.ts","src/services/notes.ts"],"impactedFiles":["src/api/routes.ts","src/main.ts","src/services/exports.ts","src/services/notes.ts","src/ui/dashboard.ts"],"blastHops":[{"path":"src/api/routes.ts","hop":1},{"path":"src/main.ts","hop":2},{"path":"src/services/exports.ts","hop":1},{"path":"src/services/notes.ts","hop":1},{"path":"src/ui/dashboard.ts","hop":2}],"maxBlastDepth":2},{"path":"src/data/accounts.ts","ext":".ts","lines":2,"tier":"critical","domain":"Core Logic & State","inDegree":1,"outDegree":1,"blastCount":6,"blastRadiusPct":66.7,"riskScore":62,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/data/schema.ts"],"directImporters":["src/core/session.ts"],"impactedFiles":["src/api/routes.ts","src/core/session.ts","src/main.ts","src/services/exports.ts","src/services/notes.ts","src/ui/dashboard.ts"],"blastHops":[{"path":"src/api/routes.ts","hop":2},{"path":"src/core/session.ts","hop":1},{"path":"src/main.ts","hop":3},{"path":"src/services/exports.ts","hop":2},{"path":"src/services/notes.ts","hop":2},{"path":"src/ui/dashboard.ts","hop":3}],"maxBlastDepth":3},{"path":"src/data/notes-store.ts","ext":".ts","lines":2,"tier":"critical","domain":"Data & Schema","inDegree":2,"outDegree":1,"blastCount":5,"blastRadiusPct":55.6,"riskScore":59,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/data/schema.ts"],"directImporters":["src/services/exports.ts","src/services/notes.ts"],"impactedFiles":["src/api/routes.ts","src/main.ts","src/services/exports.ts","src/services/notes.ts","src/ui/dashboard.ts"],"blastHops":[{"path":"src/api/routes.ts","hop":2},{"path":"src/main.ts","hop":3},{"path":"src/services/exports.ts","hop":1},{"path":"src/services/notes.ts","hop":1},{"path":"src/ui/dashboard.ts","hop":2}],"maxBlastDepth":3},{"path":"src/services/exports.ts","ext":".ts","lines":3,"tier":"critical","domain":"Core Logic & State","inDegree":2,"outDegree":2,"blastCount":3,"blastRadiusPct":33.3,"riskScore":45,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/data/notes-store.ts","src/core/session.ts"],"directImporters":["src/api/routes.ts","src/ui/dashboard.ts"],"impactedFiles":["src/api/routes.ts","src/main.ts","src/ui/dashboard.ts"],"blastHops":[{"path":"src/api/routes.ts","hop":1},{"path":"src/main.ts","hop":2},{"path":"src/ui/dashboard.ts","hop":1}],"maxBlastDepth":2},{"path":"src/services/notes.ts","ext":".ts","lines":3,"tier":"critical","domain":"Core Logic & State","inDegree":2,"outDegree":2,"blastCount":3,"blastRadiusPct":33.3,"riskScore":45,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/data/notes-store.ts","src/core/session.ts"],"directImporters":["src/api/routes.ts","src/ui/dashboard.ts"],"impactedFiles":["src/api/routes.ts","src/main.ts","src/ui/dashboard.ts"],"blastHops":[{"path":"src/api/routes.ts","hop":1},{"path":"src/main.ts","hop":2},{"path":"src/ui/dashboard.ts","hop":1}],"maxBlastDepth":2},{"path":"src/api/routes.ts","ext":".ts","lines":4,"tier":"structural","domain":"Routing & API","inDegree":1,"outDegree":3,"blastCount":1,"blastRadiusPct":11.1,"riskScore":11,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/core/session.ts","src/services/exports.ts","src/services/notes.ts"],"directImporters":["src/main.ts"],"impactedFiles":["src/main.ts"],"blastHops":[{"path":"src/main.ts","hop":1}],"maxBlastDepth":1},{"path":"src/ui/dashboard.ts","ext":".ts","lines":3,"tier":"structural","domain":"UI & Cosmetics","inDegree":1,"outDegree":2,"blastCount":1,"blastRadiusPct":11.1,"riskScore":11,"churn":0,"isEntrypoint":false,"isOrphan":false,"imports":["src/services/notes.ts","src/services/exports.ts"],"directImporters":["src/main.ts"],"impactedFiles":["src/main.ts"],"blastHops":[{"path":"src/main.ts","hop":1}],"maxBlastDepth":1},{"path":"src/main.ts","ext":".ts","lines":3,"tier":"structural","domain":"Core Logic & State","inDegree":0,"outDegree":2,"blastCount":0,"blastRadiusPct":0,"riskScore":0,"churn":0,"isEntrypoint":true,"isOrphan":false,"imports":["src/api/routes.ts","src/ui/dashboard.ts"],"directImporters":[],"impactedFiles":[],"blastHops":[],"maxBlastDepth":0}],"edges":[{"from":"src/api/routes.ts","to":"src/core/session.ts"},{"from":"src/api/routes.ts","to":"src/services/exports.ts"},{"from":"src/api/routes.ts","to":"src/services/notes.ts"},{"from":"src/core/session.ts","to":"src/data/accounts.ts"},{"from":"src/data/accounts.ts","to":"src/data/schema.ts"},{"from":"src/data/notes-store.ts","to":"src/data/schema.ts"},{"from":"src/main.ts","to":"src/api/routes.ts"},{"from":"src/main.ts","to":"src/ui/dashboard.ts"},{"from":"src/services/exports.ts","to":"src/data/notes-store.ts"},{"from":"src/services/exports.ts","to":"src/core/session.ts"},{"from":"src/services/notes.ts","to":"src/data/notes-store.ts"},{"from":"src/services/notes.ts","to":"src/core/session.ts"},{"from":"src/ui/dashboard.ts","to":"src/services/notes.ts"},{"from":"src/ui/dashboard.ts","to":"src/services/exports.ts"}],"targetUrl":"https://github.com/anwesh-personal/repo-xray"};
 const SAMPLE_REPORT = true;
 
+// The animation is driven by hop distance. The side list includes every record,
+// even if an exceptionally crowded ring needs to draw a representative subset.
+const blastMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let blastPaused = blastMotion.matches;
+let blastFilter = 'all';
+let currentBlast = null;
+const blastPanel = document.getElementById('shockwave-inspector');
+const ringTones = ['#ff7494', '#ffc366', '#54d8ff'];
+
+function blastData(source) {
+  const nodes = new Map(REPORT.nodes.map(n => [n.path, n]));
+  const parents = new Map([[source.path, null]]);
+  const queue = [source.path];
+  for (let i = 0; i < queue.length; i++) {
+    const file = queue[i];
+    for (const dependent of nodes.get(file)?.directImporters ?? []) {
+      if (parents.has(dependent)) continue;
+      parents.set(dependent, file);
+      queue.push(dependent);
+    }
+  }
+  const hops = [...(source.blastHops ?? [])].sort((a,b) => a.hop - b.hop || a.path.localeCompare(b.path));
+  const groups = [[], [], []];
+  for (const hit of hops) groups[Math.min(3,hit.hop)-1].push(hit);
+  return {source, hops, groups, parents};
+}
+
+function blastRadar({source, groups, hops, parents}) {
+  const polar = (r, theta) => [r * Math.cos(theta), r * Math.sin(theta)].map(x => +x.toFixed(2));
+  const dots = new Map();
+  let grid = '', marks = '', sectors = '', traces = '';
+  for (let i = 0; i < 120; i++) {
+    const theta = Math.PI * i / 60;
+    const [x1,y1] = polar(i % 10 === 0 ? 144 : i % 5 === 0 ? 148 : 151, theta);
+    const [x2,y2] = polar(154, theta);
+    grid += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${i % 10 ? '#426079' : '#99bacb'}"/>`;
+  }
+  groups.forEach((hits, ring) => {
+    const r = [48, 91, 134][ring];
+    const tone = ringTones[ring];
+    grid += `<circle r="${r}" fill="none" stroke="${tone}" opacity=".43"/><circle r="${r-8}" fill="none" stroke="${tone}" opacity=".19" stroke-dasharray="1 5"/>`;
+    const visible = hits.slice(0, [14, 26, 40][ring]);
+    visible.forEach((hit, i) => {
+      const angle = (Math.PI * 2 * i / visible.length) + [-.61,.56,-1.24][ring];
+      const [x,y] = polar(r, angle);
+      const index = dots.size + 1;
+      dots.set(hit.path, {x, y, index});
+      const caption = `${hit.path} · ${hit.hop} ${hit.hop === 1 ? 'hop' : 'hops'}`;
+      marks += `<g class="blast-target" data-trace="${esc(hit.path)}" role="button" tabindex="0" aria-label="Inspect ${esc(caption)}" transform="translate(${x} ${y})" style="--lit:${tone};--lag:${(.84 * (ring + 1)).toFixed(2)}s">
+        <title>${esc(caption)}</title>
+        <circle r="10" fill="transparent"/><circle class="hit-bloom" r="9" fill="${tone}" opacity=".18"/>
+        <circle class="hit-core" r="5.5" fill="${tone}" stroke="#09111e" stroke-width="1.6"/>
+        <circle r="1.9" fill="#fff"/>
+      </g>`;
+    });
+  });
+  for (const [file, {x,y}] of dots) {
+    const parent = parents.get(file);
+    const start = parent === source.path ? {x:0,y:0} : dots.get(parent);
+    if (!start) continue;
+    traces += `<path d="M${start.x} ${start.y} L${x} ${y}" class="blast-trace" data-edge-to="${esc(file)}"/>`;
+  }
+  for (let i = 0; i < 32; i++) {
+    const [a,b] = polar(143, -i*Math.PI/72), [c,d] = polar(143, -(i+1.1)*Math.PI/72);
+    sectors += `<path d="M0 0 L${a} ${b} L${c} ${d}Z" opacity="${(.34*(1-i/32)**1.6).toFixed(3)}"/>`;
+  }
+  return `<div class="radar-stage">
+    <span class="blast-readout"><b>${source.blastRadiusPct}%</b> of runtime files</span>
+    <span class="blast-depth"><b>${source.maxBlastDepth || 0}</b> max hops</span>
+    <svg viewBox="0 0 320 320" aria-label="Impact by distance from ${esc(source.path)}" role="group"><g transform="translate(160 160)">
+      <defs><radialGradient id="blast-falloff"><stop stop-color="#17f2c5" stop-opacity=".14"/><stop offset="1" stop-color="#118ca8" stop-opacity=".025"/></radialGradient></defs>
+      <circle r="144" fill="url(#blast-falloff)" stroke="#234558"/>
+      <path d="M-144 0H144 M0 -144V144 M-101 -101L101 101M-101 101L101 -101" stroke="#32566a" stroke-width=".75" opacity=".64" stroke-dasharray="3 5"/>${grid}
+      <g class="radar-sweep" fill="#00f5bb">${sectors}<path d="M0 0H143" stroke="#45ffe0" stroke-width="1.6"/><circle cx="143" r="2.5" fill="#b0ffee"/></g>
+      <g fill="none">${traces}<circle class="blast-wave" r="1" stroke="#00f5c2" stroke-width="1.6"/></g>
+      ${marks}
+      <circle r="15" fill="#0a1520" stroke="#00f5a0" stroke-width="1.5"/><circle r="10" fill="#00f5a0" opacity=".27"/><circle r="5" fill="#c2fff3"/>
+    </g></svg>
+    <p class="trace-detail" id="trace-detail">${hops.length ? 'Point to a dot or file to trace its import path.' : 'No runtime dependents found.'}</p>
+    ${dots.size < hops.length ? `<small>Plot shows ${dots.size} of ${hops.length} dependents. The list includes all.</small>` : ''}
+  </div>`;
+}
+
+function showBlastTrace(path) {
+  const chain = new Set();
+  for (let p = path; p && !chain.has(p); p = currentBlast.parents.get(p)) chain.add(p);
+  blastPanel.querySelectorAll('[data-edge-to], .blast-target, .blast-file').forEach(el => {
+    el.classList.toggle('traced', chain.has(el.dataset.edgeTo || el.dataset.trace));
+  });
+  const label = document.getElementById('trace-detail');
+  if (path) label.textContent = [...chain].reverse().join(' → ');
+  else label.textContent = currentBlast.hops.length ? 'Point to a dot or file to trace its import path.' : 'No runtime dependents found.';
+}
+
+function renderBlastList() {
+  const {groups, source, hops} = currentBlast;
+  const imports = blastFilter === 'imports';
+  const files = imports ? source.imports.map(path => ({path})) : blastFilter === 'all' ? hops : groups[Number(blastFilter)];
+  blastPanel.querySelectorAll('[data-ring]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ring === blastFilter)));
+  blastPanel.querySelector('.blast-list').innerHTML = files.length ? files.map(({path,hop}) => {
+    const label = hop ? `${hop} ${hop === 1 ? 'hop' : 'hops'}` : 'Import';
+    const color = hop ? ringTones[Math.min(2,hop-1)] : 'var(--mint)';
+    return `<button type="button" class="blast-file" data-trace="${esc(path)}"><span class="mono">${esc(path)}</span><span style="color:${color}">${label}</span><span aria-hidden="true">↗</span></button>`;
+  }).join('') : `<p class="panel-caption">${imports ? 'No resolved local imports.' : 'No runtime dependents at this distance.'}</p>`;
+  blastPanel.querySelector('.blast-list').scrollTop = 0;
+}
+
+function updateBlastMotion() {
+  blastPanel.classList.toggle('is-paused', blastPaused);
+  const toggle = blastPanel.querySelector('[data-motion]');
+  if (toggle) {
+    toggle.textContent = blastPaused ? 'Play motion' : 'Pause motion';
+    toggle.setAttribute('aria-pressed', String(!blastPaused));
+  }
+}
+
+function inspectFile(path) {
+  const source = REPORT.nodes.find(x => x.path === path);
+  if (!source) return;
+  selectedPath = path;
+  currentBlast = blastData(source);
+  blastFilter = 'all';
+  const {groups, hops} = currentBlast;
+  const facts = [source.domain, source.lines != null ? source.lines + ' lines' : '', source.churn != null ? source.churn + ' recent commits' : '', 'Risk ' + source.riskScore + '/100'];
+  blastPanel.innerHTML = `<div class="blast-top"><div>
+    <p class="blast-caption"><span class="tier-badge tier-${esc(source.tier)}">${esc(source.tier.replace('_','-'))}</span> Selected file</p>
+    <h3 class="mono" tabindex="-1">${esc(path)}</h3>
+    <p class="sub-meta">${facts.filter(Boolean).map(esc).join(' · ')}</p></div>
+    <div class="blast-tools"><button type="button" class="tool-btn" data-motion></button><button class="tool-btn" type="button" data-browse>Choose file ↓</button></div></div>
+    <div class="blast-body">${blastRadar(currentBlast)}
+      <div class="blast-results">
+        <div class="blast-rings" role="group" aria-label="Filter by import distance">${groups.map((files,i) =>
+          `<button type="button" data-ring="${i}" style="--lit:${ringTones[i]}"><span><i></i>${['Direct','2 hops','3+ hops'][i]}</span><strong>${files.length}</strong></button>`).join('')}</div>
+        <div class="blast-tabs"><button type="button" data-ring="all">Dependents · ${hops.length}</button><button type="button" data-ring="imports">Imports · ${source.imports.length}</button></div>
+        <div class="blast-list"></div>
+      </div>
+    </div>`;
+  renderBlastList();
+  updateBlastMotion();
+  renderTable();
+}
+
+blastMotion.addEventListener('change', e => { blastPaused = e.matches; updateBlastMotion(); });
+blastPanel.addEventListener('click', e => {
+  const target = e.target.closest('[data-motion], [data-browse], [data-ring], [data-trace]');
+  if (!target) return;
+  if (target.hasAttribute('data-motion')) {
+    blastPaused = !blastPaused;
+    updateBlastMotion();
+  } else if (target.hasAttribute('data-browse')) {
+    document.getElementById('search-box').focus();
+    document.getElementById('file-inventory').scrollIntoView({block:'start'});
+  } else if (target.hasAttribute('data-ring')) {
+    blastFilter = target.dataset.ring === blastFilter ? 'all' : target.dataset.ring;
+    renderBlastList();
+  } else {
+    jumpToShockwave(target.dataset.trace);
+  }
+});
+blastPanel.addEventListener('keydown', e => {
+  if (e.target.closest('.blast-target') && ['Enter',' '].includes(e.key)) {
+    e.preventDefault();
+    jumpToShockwave(e.target.closest('.blast-target').dataset.trace);
+  }
+});
+for (const event of ['pointerover', 'focusin', 'pointerout', 'focusout']) {
+  blastPanel.addEventListener(event, e => {
+    const hit = e.target.closest('[data-trace]');
+    if (!hit || hit.contains(e.relatedTarget)) return;
+    showBlastTrace(event.endsWith('out') ? null : hit.dataset.trace);
+  });
+}
+
+/* Inline, dependency-free SVG viewer. Keep the report immutable, including during drag. */
+const flowGraph = (() => {
+  const get = id => document.getElementById('flow-' + id);
+  const stage = get('stage');
+  const mount = get('svg-mount');
+  const layer = get('pan-group');
+  const filePicker = get('file-select');
+  const filter = get('search');
+  const inspector = get('hud-card');
+  const more = get('more');
+  const blast = get('blast');
+  const view = { x: 0, y: 0, scale: 1 };
+  const pointers = new Map();
+  const count = (n, total, noun) => n + (n === total ? '' : ' of ' + total) + ' ' + noun + (total === 1 ? '' : 's');
+  const clamp = (x, min, max) => Math.max(min, Math.min(x, max));
+  const H = 54;
+  const overviewLimit = () => mount.clientWidth < 530 && (connected.length || files.size) > 9 ? 8 : 12;
+  let W, vertical, report, files, connected, focus, anchor, gesture, moved, lastWidth, lastHeight;
+  let nodes = new Map();
+  let edges = [];
+
+  function load(data) {
+    report = data;
+    files = new Map(data.nodes.map(n => [n.path, n]));
+    connected = data.nodes.filter(n => n.inDegree || n.outDegree);
+    filePicker.innerHTML = '<option value="">Select a file</option>' +
+      [...files.keys()].sort().map(path => '<option value="' + esc(path) + '">' + esc(path) + '</option>').join('');
+    filePicker.disabled = files.size === 0;
+    reset();
+  }
+
+  function reset() {
+    more.setAttribute('aria-pressed', 'false');
+    filter.value = '';
+    focus = anchor = null;
+    render();
+  }
+
+  // Prefer connected high-impact files. Search and the file picker cover the entire index.
+  function visibleFiles() {
+    const limit = more.getAttribute('aria-pressed') === 'true' ? 48 : overviewLimit();
+    const query = filter.value.trim().toLowerCase();
+    const entries = new Set();
+    function add(path) {
+      if (entries.size < limit && files.has(path)) entries.add(path);
+    }
+    function addNeighbors(n) {
+      n.imports.forEach(add);
+      n.directImporters.forEach(add);
+    }
+    if (query || anchor) {
+      const matches = anchor ? [anchor] : report.nodes.filter(n => n.path.toLowerCase().includes(query));
+      matches.forEach(n => add(n.path));
+      for (const n of matches) {
+        if (entries.size >= limit) break;
+        addNeighbors(n);
+      }
+    } else if (connected.length) {
+      for (const n of connected) {
+        if (entries.size >= limit) break;
+        // Include a neighbor for each new component. An isolated high rank alone conveys no import.
+        if (!entries.has(n.path)) {
+          const other = [...n.imports, ...n.directImporters].find(p => entries.has(p)) ||
+            n.imports[0] || n.directImporters[0];
+          if (entries.size === limit - 1 && !entries.has(other)) continue;
+          add(n.path);
+          add(other);
+        }
+      }
+    } else {
+      for (const n of report.nodes.slice(0, limit)) add(n.path);
+    }
+    return entries;
+  }
+
+  function render() {
+    const shown = visibleFiles();
+    nodes = new Map([...shown].map(path => [path, { file: files.get(path), incoming: [], outgoing: [] }]));
+    edges = [];
+    for (const { from, to } of report.edges) {
+      const a = nodes.get(from), b = nodes.get(to);
+      if (!a || !b) continue;
+      a.outgoing.push(b);
+      b.incoming.push(a);
+      edges.push({ a, b });
+    }
+    get('counts').textContent = count(nodes.size, report.nodes.length, 'file') + ' · ' +
+      count(edges.length, report.edges.length, 'import');
+    get('empty').hidden = nodes.size > 0;
+    get('empty').textContent = filter.value.trim() ? 'No matching paths. Try another filter.' : 'No files in this report.';
+    const larger = more.getAttribute('aria-pressed') === 'true';
+    more.hidden = !larger && (shown.size < overviewLimit() || (!filter.value && !anchor && shown.size === (connected.length || files.size)));
+    more.textContent = larger ? 'Overview' : 'Show more';
+    more.title = larger ? 'Return to the high-impact overview' : 'Show up to 48 files. Use the filter to find any path.';
+    moved = false;
+    draw();
+    highlight();
+  }
+
+  // Assign increasing import depths, breaking cycles for layout only. Two ordering sweeps
+  // keep related siblings close. All the original edges, including back edges, are drawn.
+  function layers() {
+    const pending = new Set(nodes.values());
+    const levels = [];
+    while (pending.size) {
+      const ready = [...pending].filter(n => !n.incoming.some(p => pending.has(p)));
+      if (!ready.length) ready.push(pending.values().next().value);
+      for (const n of ready) pending.delete(n);
+      levels.push(ready);
+    }
+    for (const order of [levels, [...levels].reverse()]) {
+      for (const row of order) {
+        const center = n => {
+          const around = [...n.incoming, ...n.outgoing].filter(p => p.slot != null);
+          return around.length ? around.reduce((sum, p) => sum + p.slot, 0) / around.length : .5;
+        };
+        row.sort((a, b) => center(a) - center(b));
+        row.forEach((n, i) => { n.slot = (i + .5) / row.length; });
+      }
+    }
+    return levels;
+  }
+
+  function draw() {
+    lastWidth = mount.clientWidth;
+    lastHeight = mount.clientHeight;
+    layer.replaceChildren();
+    if (!nodes.size || !lastWidth || !lastHeight) { get('zoom').textContent = '—'; return; }
+    const narrow = lastWidth < 530;
+    W = narrow ? 153 : 193;
+    let levels = layers();
+    const widest = Math.max(...levels.map(row => row.length));
+    const scale = (cols, rows) => Math.min(lastWidth / (cols * (W + 50) - 10), lastHeight / (rows * (H + 40)));
+    vertical = narrow || scale(widest, levels.length) > scale(levels.length, widest) * 1.08;
+    // Keep labels readable when many files share a rank, including disconnected repositories.
+    const across = narrow ? 2 : vertical ? 4 : 6;
+    levels = levels.flatMap(row => {
+      const size = Math.ceil(row.length / Math.ceil(row.length / across));
+      return Array.from({length: Math.ceil(row.length / size)}, (_, i) => row.slice(i * size, (i + 1) * size));
+    });
+    const breadth = Math.max(...levels.map(row => row.length));
+    const columns = vertical ? breadth : levels.length;
+    const rows = vertical ? levels.length : breadth;
+    const dx = W + clamp((lastWidth - 56 - W * columns) / Math.max(1, columns - 1), vertical ? (narrow ? 18 : 40) : 76, 155);
+    const dy = H + clamp((lastHeight - 60 - H * rows) / Math.max(1, rows - 1), vertical ? 41 : 30, 86);
+    levels.forEach((row, i) => row.forEach((node, j) => {
+      const slot = j - (row.length - 1) / 2;
+      node.x = (vertical ? slot : i) * dx;
+      node.y = (vertical ? i : slot) * dy;
+    }));
+    layer.innerHTML = edges.map((_, i) =>
+      '<g class="flow-edge" aria-hidden="true" style="--phase:-' + (i * .381 % 1.55) + 's"><path/>' +
+      (i < 48 ? '<path class="flow-stream"/>' : '') + '</g>'
+    ).join('') + [...nodes.values()].map(card).join('');
+    edges.forEach((edge, i) => { edge.el = layer.children[i]; });
+    for (const el of layer.querySelectorAll('[data-file]')) nodes.get(el.dataset.file).el = el;
+    // Bound labels in proportional fonts, including long Unicode filenames.
+    for (const text of layer.querySelectorAll('text')) {
+      const room = W / 2 - Number(text.getAttribute('x')) - 9;
+      if (text.getComputedTextLength() > room) {
+        text.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+        text.setAttribute('textLength', room);
+      }
+    }
+    updateGeometry();
+    fit();
+  }
+
+  function card({ file: n }) {
+    const filename = n.path.split('/').at(-1);
+    const dir = n.path.slice(0, -filename.length) || './';
+    const maxChars = W < 160 ? 17 : 20;
+    const short = filename.length > maxChars ? filename.slice(0, maxChars - 6) + '…' + filename.slice(-5) : filename;
+    const dirLimit = W < 160 ? 15 : 20;
+    const tail = dir.length > dirLimit ? '…' + dir.slice(1 - dirLimit) : dir;
+    const tone = { critical: 'rose', structural: 'amber', cosmetic: 'cyan' }[n.tier] || 'muted';
+    const x = -W / 2;
+    const icon = W < 160 ? 21 : 25;
+    const textX = x + icon * 2 - 3;
+    return '<g class="node-group" tabindex="0" role="button" data-file="' + esc(n.path) +
+      '" aria-label="' + esc(n.path) + '" style="color:var(--' + tone + ')"><title>' + esc(n.path) +
+      ' · ' + n.blastCount + ' affected · ' + n.blastRadiusPct + '%</title>' +
+      '<rect class="node-card" x="' + x + '" y="-27" width="' + W + '" height="54" rx="9"/>' +
+      '<g transform="translate(' + (x + icon) + ',0)"><rect x="-14" y="-15" width="28" height="30" rx="6" fill="currentColor" fill-opacity=".11"/>' +
+      '<path d="M-3 -5 -8 0 -3 5 M3 -5 8 0 3 5 M1 -7 -1 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+      '<text class="flow-name" x="' + textX + '" y="-2">' + esc(short) + '</text>' +
+      '<text class="flow-dir" x="' + textX + '" y="15">' + esc(tail) + '</text></g>';
+  }
+
+  // Distinct entry and exit ports keep the direction legible when several imports meet.
+  function wire(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const down = Math.abs(dx) < W + 24 || (Math.abs(dy) >= H + 24 && vertical);
+    const coord = n => down ? n.x : n.y;
+    const along = n => down ? n.y : n.x;
+    const half = (down ? H : W) / 2;
+    const sign = Math.sign(along(b) - along(a)) || 1;
+    const port = (neighbors, target) => {
+      const idx = [...neighbors].sort((p, q) => coord(p) - coord(q)).indexOf(target);
+      return (idx - (neighbors.length - 1) / 2) * Math.min(down ? 30 : 16, (down ? W - 40 : H - 14) / neighbors.length);
+    };
+    const offset = b.outgoing.includes(a) ? sign * 12 : 0;
+    const x1 = coord(a) + port(a.outgoing, b) + offset, y1 = along(a) + sign * (half + 1);
+    const x2 = coord(b) + port(b.incoming, a) + offset, y2 = along(b) - sign * (half + 4);
+    const pt = (x, y) => down ? x + ' ' + y : y + ' ' + x;
+    const start = 'M' + pt(x1, y1) + ' C';
+    const end = ' ' + pt(x2, y2);
+    const span = (down ? W : H) / 2 + 20 + Math.abs(x2 - coord(b));
+    const via = [...nodes.values()].filter(n => (along(n) - y1) * sign > 0 && (y2 - along(n)) * sign > 0);
+    if (via.length && Math.abs(y2 - y1) > half * 2 + 28) {
+      const left = Math.min(...via.map(coord)) - span;
+      const right = Math.max(...via.map(coord)) + span;
+      const x = x1 + x2 <= left + right ? left : right;
+      const k = sign * Math.min(42, Math.abs(y2 - y1) / 4);
+      return start + pt(x1, y1 + k) + ' ' + pt(x, y1 + k / 2) + ' ' + pt(x, y1 + k * 1.5) +
+        ' L' + pt(x, y2 - k * 1.5) + ' C' + pt(x, y2 - k / 2) + ' ' + pt(x2, y2 - k) + end;
+    }
+    const mid = (y1 + y2) / 2;
+    return start + pt(x1, mid) + ' ' + pt(x2, mid) + end;
+  }
+
+  function updateGeometry() {
+    for (const n of nodes.values()) n.el.setAttribute('transform', 'translate(' + n.x + ' ' + n.y + ')');
+    for (const e of edges) {
+      const d = wire(e.a, e.b);
+      for (const path of e.el.children) path.setAttribute('d', d);
+    }
+  }
+
+  function transform() {
+    layer.setAttribute('transform', 'translate(' + view.x + ' ' + view.y + ') scale(' + view.scale + ')');
+    get('zoom').textContent = Math.round(view.scale * 100) + '%';
+  }
+
+  function fit() {
+    if (!nodes.size || !mount.clientWidth || !layer.childElementCount) return;
+    const box = layer.getBBox();
+    view.scale = Math.min(1.28, (mount.clientWidth - 32) / box.width, (mount.clientHeight - 38) / box.height);
+    view.x = mount.clientWidth / 2 - (box.x + box.width / 2) * view.scale;
+    view.y = mount.clientHeight / 2 - (box.y + box.height / 2) * view.scale;
+    transform();
+  }
+
+  function zoom(factor, x = mount.clientWidth / 2, y = mount.clientHeight / 2) {
+    if (!nodes.size) return;
+    const scale = clamp(view.scale * factor, Math.min(.08, view.scale), 4);
+    view.x = x - (x - view.x) * scale / view.scale;
+    view.y = y - (y - view.y) * scale / view.scale;
+    view.scale = scale;
+    transform();
+  }
+
+  function reveal(n) {
+    const x = n.x * view.scale + view.x, y = n.y * view.scale + view.y;
+    const padX = W * view.scale / 2 + 12, padY = H * view.scale / 2 + 12;
+    if (x < padX || x > mount.clientWidth - padX || y < padY || y > mount.clientHeight - padY) {
+      view.x += mount.clientWidth / 2 - x;
+      view.y += mount.clientHeight / 2 - y;
+      transform();
+    }
+  }
+
+  function select(path) {
+    focus = files.get(path) || null;
+    if ((focus && !nodes.has(path)) || (!focus && anchor)) {
+      anchor = focus;
+      filter.value = '';
+      render();
+    } else {
+      highlight();
+    }
+    if (focus) reveal(nodes.get(path));
+  }
+
+  function highlight() {
+    const imports = new Set(focus?.imports);
+    const deps = new Set(focus?.impactedFiles);
+    for (const { file, el } of nodes.values()) {
+      if (!el) continue;
+      const selected = file === focus;
+      el.setAttribute('aria-pressed', String(selected));
+      el.dataset.link = !focus || selected ? '' : imports.has(file.path) ? 'import' : deps.has(file.path) ? 'dependent' : 'dim';
+    }
+    for (const { a, b, el } of edges) {
+      if (!el) continue;
+      el.dataset.link = !focus ? '' : a.file === focus ? 'import' :
+        deps.has(a.file.path) && (b.file === focus || deps.has(b.file.path)) ? 'dependent' : 'dim';
+    }
+    filePicker.value = focus?.path || '';
+    blast.hidden = !focus;
+    get('tips').hidden = !!focus;
+    get('tips').textContent = !report.edges.length ? 'No resolved imports' : filter.value.trim() ?
+      'Matches and direct neighbors' : 'Drag files or canvas · Arrows point to imports';
+    if (!focus) {
+      const priorities = highestImpact();
+      inspector.innerHTML = priorities.length
+        ? '<h3>Highest downstream impact</h3><ul class="shortlist">' + priorities.map(node =>
+          '<li><button type="button" data-impact-file="' + esc(node.path) + '"><span class="mono">' + esc(node.path) +
+          '</span><strong>' + node.blastCount + ' <span class="sr-only">dependents</span></strong></button></li>'
+        ).join('') + '</ul><p class="panel-caption">Ranked by transitive dependents in this scan.</p>'
+        : '<p class="sub-meta">No downstream import chains detected. Select a file to inspect it.</p>';
+      return;
+    }
+    blast.textContent = 'Blast radius → ' + focus.path.split('/').at(-1);
+    const related = (label, paths) => !paths.length ? '' :
+      '<details><summary>' + label + ' (' + paths.length + ')</summary><ul class="shortlist">' +
+      paths.map(path => '<li><button class="mono" data-select="' + esc(path) + '">' + esc(path) + '</button></li>').join('') +
+      '</ul></details>';
+    inspector.innerHTML = '<h3>' + esc(focus.path) + '</h3><p class="sub-meta">' + esc(focus.domain) + '</p>' +
+      '<dl><dt>Files affected</dt><dd>' + focus.blastCount + ' (' + focus.blastRadiusPct + '%)</dd>' +
+      '<dt>Direct imports</dt><dd>' + focus.outDegree + '</dd><dt>Direct importers</dt><dd>' + focus.inDegree + '</dd></dl>' +
+      '<p class="panel-caption"><span style="color:var(--mint)">Mint</span> marks imports. <span style="color:var(--rose)">Rose</span> marks dependents.</p>' +
+      '<button class="tool-btn" id="open-file-impact">Inspect blast radius →</button>' +
+      '<button class="tool-btn" data-select="">Clear</button>' +
+      related('Imports', focus.imports) + related('Imported by', focus.directImporters);
+  }
+
+  function openBlast() {
+    if (stage.classList.contains('fullscreen')) toggleFullscreen(stage.id);
+    if (focus) jumpToShockwave(focus.path);
+  }
+  inspector.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.id === 'open-file-impact') openBlast();
+    else if (button.hasAttribute('data-impact-file')) jumpToShockwave(button.dataset.impactFile);
+    else if (button.hasAttribute('data-select')) select(button.dataset.select);
+  });
+  blast.addEventListener('click', openBlast);
+  more.addEventListener('click', () => {
+    more.setAttribute('aria-pressed', String(more.getAttribute('aria-pressed') !== 'true'));
+    focus = anchor;
+    render();
+  });
+  filter.addEventListener('input', () => {
+    focus = anchor = null;
+    more.setAttribute('aria-pressed', 'false');
+    render();
+  });
+
+  function point(event) {
+    const box = mount.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+  function pinch() {
+    const [a, b] = pointers.values();
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) };
+  }
+  function pan(dx, dy) {
+    view.x += dx;
+    view.y += dy;
+    transform();
+  }
+  function move(node, dx, dy) {
+    moved = true;
+    node.x += dx / view.scale;
+    node.y += dy / view.scale;
+    updateGeometry();
+  }
+  function target(event) {
+    return nodes.get(event.target.closest('[data-file]')?.dataset.file);
+  }
+  mount.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || pointers.size >= 2) return;
+    const here = point(event), node = target(event);
+    pointers.set(event.pointerId, here);
+    if (pointers.size === 1) {
+      gesture = { node, drag: false };
+      (node?.el || mount).focus({ preventScroll: true });
+    } else gesture = { drag: true };
+    mount.setPointerCapture(event.pointerId);
+  });
+  mount.addEventListener('pointermove', event => {
+    const last = pointers.get(event.pointerId);
+    if (!last) return;
+    const here = point(event);
+    if (pointers.size === 2) {
+      const old = pinch();
+      pointers.set(event.pointerId, here);
+      const next = pinch();
+      zoom(next.distance / old.distance, old.x, old.y);
+      pan(next.x - old.x, next.y - old.y);
+      return;
+    }
+    if (!gesture.drag && Math.hypot(here.x - last.x, here.y - last.y) < 3) return;
+    gesture.drag = true;
+    if (gesture.node) move(gesture.node, here.x - last.x, here.y - last.y);
+    else pan(here.x - last.x, here.y - last.y);
+    pointers.set(event.pointerId, here);
+  });
+  function release(event) {
+    if (!pointers.delete(event.pointerId) || pointers.size) return;
+    if (event.type === 'pointerup' && !gesture.drag) select(gesture.node?.file.path);
+    gesture = null;
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) mount.addEventListener(type, release);
+  mount.addEventListener('wheel', event => {
+    if (!event.ctrlKey && !event.metaKey && !stage.classList.contains('fullscreen')) return;
+    event.preventDefault();
+    const { x, y } = point(event);
+    zoom(Math.exp(-clamp(event.deltaY, -100, 100) * .005), x, y);
+  }, { passive: false });
+  mount.addEventListener('focusin', event => {
+    const node = target(event);
+    if (node && !pointers.size) reveal(node);
+  });
+  mount.addEventListener('click', event => {
+    // Assistive technologies may synthesize a click without a pointer sequence.
+    if (event.detail === 0 && target(event)) select(target(event).file.path);
+  });
+  mount.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const node = target(event);
+    if (event.key === 'Enter' || event.key === ' ') select(node?.file.path);
+    else if (event.key === '+' || event.key === '=') zoom(1.25);
+    else if (event.key === '-') zoom(1 / 1.25);
+    else if (event.key === '0') fit();
+    else if (event.key.startsWith('Arrow')) {
+      const step = event.shiftKey ? 32 : 8;
+      const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+      const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+      if (node) move(node, dx, dy);
+      else pan(dx, dy);
+    } else return;
+    event.preventDefault();
+  });
+  stage.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !stage.classList.contains('fullscreen')) return;
+    const all = stage.querySelectorAll('button:not([hidden]), input, [tabindex="0"]');
+    const first = all[0], last = all[all.length - 1];
+    if (event.shiftKey && event.target === first || !event.shiftKey && event.target === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
+  new ResizeObserver(() => {
+    if (!report || !mount.clientWidth || !mount.clientHeight) return;
+    if (lastWidth === mount.clientWidth && lastHeight === mount.clientHeight) return;
+    if (!moved && lastWidth !== mount.clientWidth) {
+      if ((lastWidth < 530) !== (mount.clientWidth < 530) && !focus) render();
+      else { draw(); highlight(); }
+    }
+    else { lastWidth = mount.clientWidth; lastHeight = mount.clientHeight; fit(); }
+  }).observe(mount);
+
+  return { load, fit, zoom, reset, select };
+})();
+
 /* client-ui.js - Standalone zero-network browser runtime for Repo X-Ray HUD */
 
 let currentTierFilter = 'all';
 let selectedPath = (REPORT.nodes && REPORT.nodes[0]) ? REPORT.nodes[0].path : null;
-let flowFocusPath = null;
 let localEngineBase = null;
 let scanTimerId = null;
 let scanStartMs = 0;
 
 const stages = {
-  flow: { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0, groupEl: null },
   fish: { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0, groupEl: null }
 };
 
@@ -1114,18 +1925,14 @@ async function detectLocalEngine() {
   if (dot) dot.style.display = 'none';
   txt.textContent = 'PROBING ENGINE...';
 
-  const candidates = [];
-  if (location.protocol === 'http:' || location.protocol === 'https:') {
-    candidates.push(location.origin);
-  }
-  candidates.push('http://127.0.0.1:7788');
-
+  const loopback = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname);
+  const candidates = loopback ? [location.origin] : [];
   for (const base of candidates) {
     try {
       const res = await fetchWithTimeout(base + '/api/health', {}, 650);
       if (res.ok) {
         const data = await res.json();
-        if (data && data.ok) {
+        if (data?.ok && data.mode === 'local-git-engine') {
           localEngineBase = base;
           if (spinner) spinner.style.display = 'none';
           if (dot) {
@@ -1138,8 +1945,9 @@ async function detectLocalEngine() {
           return;
         }
       }
-    } catch (_) {
-      // Ignore unreachable candidate
+    } catch {
+      // Continue with the public provider if the local server is offline.
+      localEngineBase = null;
     }
   }
 
@@ -1194,6 +2002,7 @@ function openScanModal(target) {
 
   scanStartMs = performance.now();
   const timerEl = document.getElementById('scan-elapsed-timer');
+  timerEl.textContent = '0.0s';
   if (scanTimerId) clearInterval(scanTimerId);
   scanTimerId = setInterval(() => {
     const sec = ((performance.now() - scanStartMs) / 1000).toFixed(1);
@@ -1227,20 +2036,19 @@ function loadNewReport(newReport) {
   REPORT = newReport;
   document.body.classList.remove('sample-report');
   document.getElementById('report-kicker').textContent = 'Repository report';
-  flowFocusPath = null;
   selectedPath = (REPORT.nodes && REPORT.nodes[0]) ? REPORT.nodes[0].path : null;
   document.title = 'Repo X-Ray · ' + REPORT.repo;
-  resetStage('flow');
   resetStage('fish');
   document.getElementById('search-box').value = '';
   setTierFilter('all', document.querySelector('.pill-btn'));
+  maxFileRows = 100;
   switchTab('flowchart');
   initHudHeader();
-  renderFlowchart();
+  flowGraph.load(REPORT);
   renderFishbone();
   renderTable();
   if (selectedPath) inspectFile(selectedPath);
-  else document.getElementById('shockwave-inspector').innerHTML = '';
+  else document.getElementById('shockwave-inspector').textContent = 'No files available for analysis.';
   renderForensics();
   setTimeout(() => {
     closeScanModal();
@@ -1272,12 +2080,13 @@ function highestImpact(nodes = REPORT.nodes, count = 5) {
 function coverageDescription() {
   const coverage = REPORT.coverage;
   if (!coverage) return 'Static imports in the files included in this report.';
-  const count = coverage.sourceRead + ' of ' + coverage.sourceEligible + ' supported source files read';
-  return count + (coverage.treeIncomplete ? ' · partial file inventory' : '') + ' · static imports';
+  const partial = coverage.sourceRead < coverage.sourceEligible || coverage.treeIncomplete;
+  const count = (partial ? 'Partial analysis · ' : '') + coverage.sourceRead + ' of ' + coverage.sourceEligible + ' supported source files read';
+  return count + (coverage.treeIncomplete ? ' · partial file inventory' : '') + (coverage.churnUnavailable ? ' · history unavailable' : '') + ' · static imports';
 }
 
 function downloadImpactBrief() {
-  const text = value => String(value ?? '').replace(/[\r\n|\x60]/g, ' ');
+  const text = value => String(value ?? '').replace(/[\r\n|\x60<>]/g, ' ');
   const scope = REPORT.coverage;
   const { totalFiles, totalEdges, circularClusters, dryViolationClusters } = REPORT.summary;
   const rows = highestImpact().map(node =>
@@ -1341,7 +2150,7 @@ function tryResolveBrowser(base, fileSet) {
 
 function isTestFileBrowser(rel) {
   const l = rel.toLowerCase();
-  return l.includes('.test.') || l.includes('.spec.') || l.endsWith('_test.go') || l.startsWith('test/') || l.startsWith('tests/') || l.includes('/__tests__/') || l.includes('/examples/') || l.includes('/fixtures/');
+  return /(^|\/)test[-_][^/]+\.[^.]+$/.test(l) || l.endsWith('_test.rs') || l.includes('.test.') || l.includes('.spec.') || l.endsWith('_test.go') || l.startsWith('test/') || l.startsWith('tests/') || l.includes('/__tests__/') || l.includes('/examples/') || l.includes('/fixtures/');
 }
 
 function isEntryBrowser(rel) {
@@ -1350,21 +2159,27 @@ function isEntryBrowser(rel) {
   return /^(main|index|app|server|cli|mod|lib|page|layout|route|worker)\.(ts|tsx|js|jsx|mjs|py|rs|go)$/.test(b) || l.startsWith('scripts/') || l.startsWith('bin/') || l.startsWith('cmd/');
 }
 
-function parseImportsBrowser(rel, ext, content, fileSet) {
+function parseImportsBrowser(rel, ext, content, fileSet, goModule) {
   const out = new Set();
   const dir = dirOf(rel);
   if (['.ts','.tsx','.js','.jsx','.mjs','.cjs'].includes(ext)) {
     const re1 = /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
     const re2 = /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+    const resources = /\bnew\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
     const specs = [];
     let m;
     while ((m = re1.exec(content)) !== null) specs.push(m[1]);
     while ((m = re2.exec(content)) !== null) specs.push(m[1]);
+    while ((m = resources.exec(content)) !== null) {
+      // Only code and styles are runtime dependencies here. Build output paths
+      // and image files also use new URL(..., import.meta.url).
+      if (/\.(?:[cm]?js|jsx|tsx?|css|scss|sass|less)$/i.test(m[1])) specs.push(m[1]);
+    }
     for (const raw of specs) {
       const sp = raw.split('?')[0];
       if (sp.startsWith('.')) {
         const base = normJoin(dir, sp);
-        if (base.endsWith('.js') || base.endsWith('.mjs')) {
+        if (!fileSet.has(base) && (base.endsWith('.js') || base.endsWith('.mjs'))) {
           const tsAlt = base.replace(/\.m?js$/, '.ts');
           if (fileSet.has(tsAlt)) { out.add(tsAlt); continue; }
         }
@@ -1384,6 +2199,14 @@ function parseImportsBrowser(rel, ext, content, fileSet) {
       if (!mod) continue;
       const hit = tryResolveBrowser(mod, fileSet) || tryResolveBrowser('src/' + mod, fileSet) || tryResolveBrowser(normJoin(dir, mod), fileSet);
       if (hit && hit !== rel) out.add(hit);
+    }
+  } else if (ext === '.go' && goModule) {
+    const dirs = new Set();
+    for (const match of content.matchAll(/"([^"\n]+)"/g)) {
+      if (match[1].startsWith(goModule + '/')) dirs.add(match[1].slice(goModule.length + 1));
+    }
+    for (const path of fileSet) {
+      if (dirs.has(dirOf(path)) && path.endsWith('.go') && !path.endsWith('_test.go') && path !== rel) out.add(path);
     }
   } else if (ext === '.rs') {
     const modRe = /^\s*(?:pub\s+)?mod\s+([a-zA-Z0-9_]+)\s*;/gm;
@@ -1419,6 +2242,7 @@ function simpleHash(str) {
 
 function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
   const fileSet = new Set(allRelPaths);
+  const goModule = filesWithText.find(file => file.rel === 'go.mod')?.content.match(/^\s*module\s+(\S+)/m)?.[1];
   const adj = new Map();
   const rev = new Map();
   const locMap = new Map();
@@ -1430,7 +2254,7 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
     locMap.set(f.rel, f.content.split('\n').length);
     const ext = extOf(f.rel);
     if (CODE_EXT_SET.has(ext)) {
-      const imps = parseImportsBrowser(f.rel, ext, f.content, fileSet);
+      const imps = parseImportsBrowser(f.rel, ext, f.content, fileSet, goModule);
       adj.set(f.rel, imps);
       for (const t of imps) {
         if (!rev.has(t)) rev.set(t, []);
@@ -1448,8 +2272,8 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
     const ext = extOf(rel);
     const hopMap = new Map();
     const q = (rev.get(rel) || []).map(p => ({ path: p, hop: 1 }));
-    while (q.length) {
-      const { path: curr, hop } = q.shift();
+    for (let i = 0; i < q.length; i++) {
+      const { path: curr, hop } = q[i];
       if (hopMap.has(curr) || curr === rel) continue;
       hopMap.set(curr, hop);
       for (const nxt of rev.get(curr) || []) if (!hopMap.has(nxt)) q.push({ path: nxt, hop: hop + 1 });
@@ -1483,8 +2307,8 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
     const riskScore = Math.min(100, Math.round(blastRadiusPct * 0.65 + Math.min(20, inDegree * 4) + (tier === 'critical' ? 15 : 0)));
 
     nodes.push({
-      path: rel, ext: ext || 'file', lines: locMap.get(rel) || 0, tier, domain,
-      inDegree, outDegree, blastCount, blastRadiusPct, riskScore, churn: 0,
+      path: rel, ext: ext || 'file', lines: locMap.get(rel) ?? null, tier, domain,
+      inDegree, outDegree, blastCount, blastRadiusPct, riskScore, churn: null,
       isEntrypoint: isEntryBrowser(rel), isOrphan,
       imports: adj.get(rel) || [], directImporters: rev.get(rel) || [],
       impactedFiles, blastHops, maxBlastDepth
@@ -1549,9 +2373,9 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
   return {
     scannedAt: new Date().toISOString(),
     repo: repoLabel,
-    coverage: { ...coverage, sourceRead: filesWithText.length },
+    coverage: { ...coverage, sourceRead: filesWithText.filter(f => CODE_EXT_SET.has(extOf(f.rel))).length },
     summary: {
-      totalFiles: nodes.length, totalEdges: edges.length, runtimeCodeFiles: runtimeTotal,
+      totalFiles: nodes.length, totalEdges: edges.length, runtimeCodeFiles: allRelPaths.filter(p => CODE_EXT_SET.has(extOf(p)) && !isTestFileBrowser(p)).length,
       circularClusters: cycles.length, dryViolationClusters: dryClusters.length,
       tierCounts: {
         critical: nodes.filter(n => n.tier === 'critical').length,
@@ -1565,20 +2389,25 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
   };
 }
 
+function requestSource(url) {
+  return fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(25000) });
+}
+
 async function scanViaBrowserCors(rawUrl) {
-  const ghMatch = rawUrl.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/?#]+?)(?:\.git)?(?:\/.*)?$/i);
+  rawUrl = rawUrl.split(/[?#]/)[0];
+  const ghMatch = rawUrl.match(/^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/i);
   const glMatch = rawUrl.match(/^https?:\/\/gitlab\.com\/(.+?)(?:\.git)?(?:\/-\/.*)?\/?$/i);
 
   if (ghMatch) {
     const owner = ghMatch[1], repo = ghMatch[2];
     setScanPhase(1, 18, 'Querying GitHub repository metadata (' + owner + '/' + repo + ')...');
-    const metaRes = await fetch('https://api.github.com/repos/' + owner + '/' + repo);
+    const metaRes = await requestSource('https://api.github.com/repos/' + owner + '/' + repo);
     if (!metaRes.ok) throw new Error('GitHub API returned HTTP ' + metaRes.status + '. For private repos or rate limits, start the local engine: node scripts/serve.mjs');
     const meta = await metaRes.json();
     const branch = meta.default_branch || 'main';
 
     const apiRoot = 'https://api.github.com/repos/' + owner + '/' + repo;
-    const headRes = await fetch(apiRoot + '/commits/' + encodeURIComponent(branch));
+    const headRes = await requestSource(apiRoot + '/commits/' + encodeURIComponent(branch));
     if (!headRes.ok) throw new Error('Could not resolve ' + branch + ' (HTTP ' + headRes.status + ').');
     const head = await headRes.json();
     const revision = head.sha;
@@ -1586,12 +2415,12 @@ async function scanViaBrowserCors(rawUrl) {
     if (!revision || !treeSha) throw new Error('GitHub did not return a revision and file tree for ' + branch + '.');
 
     setScanPhase(1, 28, 'Reading the file tree for ' + revision.slice(0, 8) + '…');
-    const treeRes = await fetch(apiRoot + '/git/trees/' + encodeURIComponent(treeSha) + '?recursive=1');
+    const treeRes = await requestSource(apiRoot + '/git/trees/' + encodeURIComponent(treeSha) + '?recursive=1');
     if (!treeRes.ok) throw new Error('Failed to read GitHub tree (HTTP ' + treeRes.status + ')');
     const treeJson = await treeRes.json();
 
     const blobs = (treeJson.tree || []).filter(item => {
-      if (item.type !== 'blob') return false;
+      if (item.type !== 'blob' || item.mode === '120000') return false;
       const parts = item.path.split('/');
       return !parts.some(seg => IGNORED_SEGMENTS.has(seg));
     });
@@ -1599,6 +2428,8 @@ async function scanViaBrowserCors(rawUrl) {
     const sourceBlobs = blobs.filter(b => CODE_EXT_SET.has(extOf(b.path)));
     const codeBlobs = sourceBlobs.filter(b => (b.size || 0) < 400000).slice(0, 180);
 
+    const moduleFile = allPaths.includes('go.mod') && codeBlobs.some(b => b.path.endsWith('.go'));
+    if (moduleFile) codeBlobs.push({path: 'go.mod'});
     const fetched = [];
     const BATCH = 15;
     for (let i = 0; i < codeBlobs.length; i += BATCH) {
@@ -1608,12 +2439,12 @@ async function scanViaBrowserCors(rawUrl) {
       const slice = codeBlobs.slice(i, i + BATCH);
       const resArr = await Promise.allSettled(slice.map(async b => {
         const path = b.path.split('/').map(encodeURIComponent).join('/');
-        const r = await fetch('https://raw.githubusercontent.com/' + owner + '/' + repo + '/' + encodeURIComponent(revision) + '/' + path);
+        const r = await requestSource('https://raw.githubusercontent.com/' + owner + '/' + repo + '/' + encodeURIComponent(revision) + '/' + path);
         return r.ok ? { rel: b.path, content: await r.text() } : null;
       }));
       for (const item of resArr) if (item.status === 'fulfilled' && item.value) fetched.push(item.value);
     }
-    if (codeBlobs.length && !fetched.length) throw new Error('GitHub returned a tree, but none of the requested source files could be read.');
+    if (codeBlobs.length && !fetched.some(f => f.rel !== 'go.mod')) throw new Error('GitHub returned a tree, but none of the requested source files could be read.');
     setScanPhase(3, 88, 'Resolving imports and downstream dependents…');
     await new Promise(r => setTimeout(r, 60));
     return buildReportInBrowser(fetched, allPaths, owner + '/' + repo, {
@@ -1625,26 +2456,32 @@ async function scanViaBrowserCors(rawUrl) {
     const projPath = glMatch[1];
     const enc = encodeURIComponent(projPath);
     setScanPhase(1, 18, 'Querying GitLab project (' + projPath + ')...');
-    const metaRes = await fetch('https://gitlab.com/api/v4/projects/' + enc);
+    const metaRes = await requestSource('https://gitlab.com/api/v4/projects/' + enc);
     if (!metaRes.ok) throw new Error('GitLab API returned HTTP ' + metaRes.status + '. For private GitLab repos, start: node scripts/serve.mjs');
     const meta = await metaRes.json();
     const branch = meta.default_branch || 'main';
 
+    const head = await requestSource('https://gitlab.com/api/v4/projects/' + enc + '/repository/commits/' + encodeURIComponent(branch));
+    if (!head.ok) throw new Error('GitLab could not resolve the current revision.');
+    const revision = (await head.json()).id;
+    if (!revision) throw new Error('GitLab did not return a revision.');
     let page = 1;
     const allBlobs = [];
     while (page <= 5) {
       setScanPhase(1, 20 + page * 3, 'Fetching GitLab tree page ' + page + '...');
-      const tr = await fetch('https://gitlab.com/api/v4/projects/' + enc + '/repository/tree?recursive=true&per_page=100&page=' + page + '&ref=' + encodeURIComponent(branch));
+      const tr = await requestSource('https://gitlab.com/api/v4/projects/' + enc + '/repository/tree?recursive=true&per_page=100&page=' + page + '&ref=' + encodeURIComponent(revision));
       if (!tr.ok) throw new Error('Could not read the GitLab file tree (HTTP ' + tr.status + ').');
       const items = await tr.json();
       if (!items.length) break;
-      allBlobs.push(...items.filter(x => x.type === 'blob' && !x.path.split('/').some(s => IGNORED_SEGMENTS.has(s))));
+      allBlobs.push(...items.filter(x => x.type === 'blob' && x.mode !== '120000' && !x.path.split('/').some(s => IGNORED_SEGMENTS.has(s))));
       if (items.length < 100) break;
       page++;
     }
     const allPaths = allBlobs.map(b => b.path);
     const sourceBlobs = allBlobs.filter(b => CODE_EXT_SET.has(extOf(b.path)));
     const codeBlobs = sourceBlobs.slice(0, 160);
+    const moduleFile = allPaths.includes('go.mod') && codeBlobs.some(b => b.path.endsWith('.go'));
+    if (moduleFile) codeBlobs.push({path: 'go.mod'});
     const fetched = [];
     const BATCH = 12;
     for (let i = 0; i < codeBlobs.length; i += BATCH) {
@@ -1653,16 +2490,16 @@ async function scanViaBrowserCors(rawUrl) {
       setScanPhase(2, pct, 'Streaming GitLab source files (' + doneCount + ' / ' + codeBlobs.length + ')...');
       const slice = codeBlobs.slice(i, i + BATCH);
       const resArr = await Promise.allSettled(slice.map(async b => {
-        const r = await fetch('https://gitlab.com/api/v4/projects/' + enc + '/repository/files/' + encodeURIComponent(b.path) + '/raw?ref=' + encodeURIComponent(branch));
+        const r = await requestSource('https://gitlab.com/api/v4/projects/' + enc + '/repository/files/' + encodeURIComponent(b.path) + '/raw?ref=' + encodeURIComponent(revision));
         return r.ok ? { rel: b.path, content: await r.text() } : null;
       }));
       for (const item of resArr) if (item.status === 'fulfilled' && item.value) fetched.push(item.value);
     }
-    if (codeBlobs.length && !fetched.length) throw new Error('GitLab returned a tree, but none of the requested source files could be read.');
+    if (codeBlobs.length && !fetched.some(f => f.rel !== 'go.mod')) throw new Error('GitLab returned a tree, but none of the requested source files could be read.');
     setScanPhase(3, 88, 'Resolving imports and downstream dependents…');
     await new Promise(r => setTimeout(r, 60));
     return buildReportInBrowser(fetched, allPaths, projPath, {
-      provider: 'GitLab', ref: branch, sourceEligible: sourceBlobs.length, treeIncomplete: page > 5,
+      provider: 'GitLab', ref: branch, revision, sourceEligible: sourceBlobs.length, treeIncomplete: page > 5,
     });
   }
 
@@ -1680,6 +2517,11 @@ async function handleUrlSubmit(ev) {
   const target = input.value.trim();
   if (!target) { input.focus(); return; }
 
+  if (/^https?:\/\/[^/]*@/i.test(target) || /^(?:https?|ssh):\/\/[^/?#]*:[^/@]+@/i.test(target)) {
+    openScanModal('Repository URL');
+    failScanModal('Remove credentials from the URL. For private access, use your local Git credential manager.');
+    return;
+  }
   openScanModal(target);
   await detectLocalEngine();
 
@@ -1729,7 +2571,8 @@ function switchTab(id, btn) {
 function jumpToShockwave(path) {
   switchTab('blast', null);
   inspectFile(path);
-  document.getElementById('tab-btn-blast').focus();
+  document.getElementById('tab-btn-blast').focus({preventScroll:true});
+  document.querySelector('.nav-deck').scrollIntoView({block:'start'});
 }
 
 function toggleFullscreen(id) {
@@ -1810,119 +2653,6 @@ function bindPanZoom(stageId, key) {
   }, { passive: false });
 }
 
-function clearFlowFocus() {
-  flowFocusPath = null;
-  renderFlowchart();
-}
-
-function selectFlowNode(path) {
-  flowFocusPath = path || null;
-  renderFlowchart();
-}
-
-function renderFlowchart() {
-  const lanes = [
-    { name: 'Entry points', accepts: node => node.isEntrypoint && node.domain !== 'Data & Schema' },
-    { name: 'Routes & API', accepts: node => node.domain === 'Routing & API' },
-    { name: 'Data & configuration', accepts: node => ['Data & Schema', 'Build & Config'].includes(node.domain) },
-    { name: 'Core & security', accepts: node => node.tier === 'critical' || node.domain === 'Auth & Security' },
-    { name: 'Services & interface', accepts: () => true },
-  ].map(lane => ({ ...lane, nodes: [] }));
-
-  const connected = REPORT.nodes.filter(node => node.inDegree + node.outDegree > 0 || node.tier === 'critical');
-  for (const node of connected.slice(0, 45)) {
-    const lane = lanes.find(candidate => candidate.nodes.length < 9 && candidate.accepts(node));
-    lane?.nodes.push(node);
-  }
-
-  const columns = [lanes[0], lanes[1], lanes[4], lanes[3], lanes[2]].filter(lane => lane.nodes.length);
-  const nodeWidth = 188;
-  const nodeHeight = 50;
-  const width = Math.max(320, columns.length * 230 + 18);
-  const rows = Math.max(0, ...columns.map(lane => lane.nodes.length));
-  const height = Math.max(212, rows * 63 + 76);
-  document.getElementById('flow-stage').style.setProperty('--graph-rows', rows);
-  const positions = new Map();
-  const laneMarkup = columns.map((lane, column) => {
-    const x = 28 + column * 230;
-    lane.nodes.forEach((node, row) => positions.set(node.path, { node, x, y: 56 + row * 63 }));
-    return '<rect x="' + (x - 10) + '" y="12" width="' + (nodeWidth + 20) + '" height="' + (height - 24) +
-      '" rx="9" fill="#101b2a" stroke="#29415a"/><text x="' + x + '" y="39" fill="#bacde7" font-size="13" font-weight="700">' + lane.name + '</text>';
-  }).join('');
-
-  const focus = positions.get(flowFocusPath)?.node;
-  const imports = new Set(focus?.imports || []);
-  const dependents = new Set(focus?.impactedFiles || []);
-  const lines = REPORT.edges.map(edge => {
-    const a = positions.get(edge.from);
-    const b = positions.get(edge.to);
-    if (!a || !b) return '';
-    const outgoing = edge.from === focus?.path && imports.has(edge.to);
-    const incoming = dependents.has(edge.from) && (edge.to === focus?.path || dependents.has(edge.to));
-    const color = outgoing ? '#35f5c5' : incoming ? '#ff9ba7' : '#7192ad';
-    const right = a.x <= b.x;
-    const x1 = right ? a.x + nodeWidth : a.x;
-    const x2 = right ? b.x : b.x + nodeWidth;
-    const y1 = a.y + nodeHeight / 2;
-    const y2 = b.y + nodeHeight / 2;
-    const bend = Math.max(56, Math.abs(x2 - x1) / 2) * (right ? 1 : -1);
-    return '<path d="M ' + x1 + ' ' + y1 + ' C ' + (x1 + bend) + ' ' + y1 + ', ' + (x2 - bend) + ' ' + y2 +
-      ', ' + x2 + ' ' + y2 + '" fill="none" stroke="' + color + '" stroke-width="' + (outgoing || incoming ? 2.4 : 1.3) +
-      '" opacity="' + (focus && !outgoing && !incoming ? '.22' : '1') + '"/>';
-  }).join('');
-
-  const nodes = [...positions.values()].map(({ node, x, y }) => {
-    const selected = node.path === focus?.path;
-    const affected = dependents.has(node.path);
-    const imported = imports.has(node.path);
-    const border = selected || imported ? '#35f5c5' : affected ? '#ff9ba7' : '#3d5571';
-    const fill = selected ? '#173b3d' : affected ? '#392333' : '#192b3e';
-    const color = { critical: '#ff9ba7', structural: '#ffc881', cosmetic: '#76d8ef' }[node.tier] || '#9eacc2';
-    const filename = node.path.split('/').at(-1);
-    const label = filename.length > 19 ? filename.slice(0, 16) + '…' : filename;
-    return '<g class="node-group" role="button" tabindex="0" data-file="' + esc(node.path) +
-      '" aria-label="' + esc(node.path) + '" aria-pressed="' + selected +
-      '" opacity="' + (focus && !selected && !affected && !imported ? '.42' : '1') + '"><title>' + esc(node.path) + '</title>' +
-      '<rect class="node-card" x="' + x + '" y="' + y + '" width="' + nodeWidth + '" height="' + nodeHeight +
-      '" rx="6" fill="' + fill + '" stroke="' + border + '" stroke-width="' + (selected ? 2 : 1.2) + '"/>' +
-      '<circle cx="' + (x + 13) + '" cy="' + (y + 17) + '" r="3.8" fill="' + color + '"/>' +
-      '<text x="' + (x + 22) + '" y="' + (y + 22) + '" fill="#f4f8ff" font-size="13" font-weight="650" font-family="ui-monospace, monospace">' + esc(label) + '</text>' +
-      '<text x="' + (x + 13) + '" y="' + (y + 40) + '" fill="#b7c6dc" font-size="11">' + node.blastCount + ' affected · ' + node.blastRadiusPct + '%</text></g>';
-  }).join('');
-
-  document.getElementById('flow-svg-mount').innerHTML = positions.size
-    ? '<svg aria-label="Repository dependency graph" preserveAspectRatio="xMidYMin meet" viewBox="0 0 ' + width + ' ' + height + '">' +
-      '<g id="flow-pan-group">' + laneMarkup + lines + nodes + '</g></svg>'
-    : '<p class="graph-empty">No connected files in this report.</p>';
-  stages.flow.groupEl = document.getElementById('flow-pan-group');
-  applyStageTransform('flow');
-
-  const select = document.getElementById('flow-file-select');
-  select.innerHTML = '<option value="">Select a file</option>' + [...positions.keys()].map(path =>
-    '<option value="' + esc(path) + '">' + esc(path) + '</option>'
-  ).join('');
-  select.value = focus?.path || '';
-  select.disabled = !positions.size;
-  const card = document.getElementById('flow-hud-card');
-  if (!focus) {
-    const priorities = highestImpact();
-    card.innerHTML = priorities.length
-      ? '<h3>Highest downstream impact</h3><ul class="shortlist">' + priorities.map(node =>
-        '<li><button type="button" data-impact-file="' + esc(node.path) + '"><span class="mono">' + esc(node.path) +
-        '</span><strong>' + node.blastCount + ' <span class="sr-only">dependents</span></strong></button></li>'
-      ).join('') + '</ul><p class="panel-caption">Ranked by transitive dependents in this scan.</p>'
-      : '<p class="sub-meta">No downstream import chains detected. Open Blast radius to inspect indexed files.</p>';
-    return;
-  }
-
-  card.innerHTML = '<h3>' + esc(focus.path) + '</h3><p class="sub-meta">' + esc(focus.domain) + '</p>' +
-    '<dl><dt>Files affected</dt><dd>' + focus.blastCount + ' (' + focus.blastRadiusPct + '%)</dd>' +
-    '<dt>Direct imports</dt><dd>' + focus.imports.length + '</dd></dl>' +
-    '<p class="sub-meta"><span style="color:var(--emerald)">Mint</span> marks imports. <span style="color:var(--critical)">Rose</span> marks dependents.</p>' +
-    '<button class="tool-btn" type="button" id="open-file-impact">Inspect blast radius →</button>';
-  document.getElementById('open-file-impact').addEventListener('click', () => jumpToShockwave(focus.path));
-}
-
 function renderFishbone() {
   const W = 1520, H = 660, spineY = 330;
   let inner = '';
@@ -1998,72 +2728,11 @@ function setTierFilter(tier, btn) {
   renderTable();
 }
 
-function renderRadarSvg(node) {
-  const cx = 180, cy = 135;
-  const radii = [38, 76, 114];
-  const hops = node.blastHops || [];
-
-  let dots = '';
-  hops.slice(0, 36).forEach((h, idx) => {
-    const ringIdx = Math.min(2, (h.hop || 1) - 1);
-    const r = radii[ringIdx];
-    const angle = (idx * 137.5 * Math.PI) / 180;
-    const dx = (cx + r * Math.cos(angle)).toFixed(1);
-    const dy = (cy + r * Math.sin(angle)).toFixed(1);
-    const col = ringIdx === 0 ? '#ff2e63' : (ringIdx === 1 ? '#ffb800' : '#00d2ff');
-    dots += '<line x1="' + cx + '" y1="' + cy + '" x2="' + dx + '" y2="' + dy + '" stroke="' + col + '" stroke-width="0.7" opacity="0.28"/>';
-    dots += '<circle cx="' + dx + '" cy="' + dy + '" r="4" fill="' + col + '"><title>Hop ' + h.hop + ': ' + esc(h.path) + '</title></circle>';
-  });
-
-  return '<svg viewBox="0 0 360 270" width="100%" height="235">' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="114" fill="none" stroke="rgba(0,210,255,0.22)" stroke-dasharray="4 4"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="76" fill="none" stroke="rgba(255,184,0,0.28)" stroke-dasharray="4 4"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="38" fill="none" stroke="rgba(255,46,99,0.4)"/>' +
-    '<g class="radar-sweep"><path d="M ' + cx + ' ' + cy + ' L ' + cx + ' 21 A 114 114 0 0 1 265 60 Z" fill="rgba(255,46,99,0.11)"/></g>' +
-    dots +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="9" fill="#ffffff"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="15" fill="none" stroke="#ff2e63" stroke-width="2"/>' +
-    '<text x="12" y="22" fill="#ff2e63" font-size="9.5" font-family="ui-monospace, monospace">RING 1: DIRECT HOP-1</text>' +
-    '<text x="12" y="36" fill="#ffb800" font-size="9.5" font-family="ui-monospace, monospace">RING 2: HOP-2 CASCADE</text>' +
-    '<text x="12" y="50" fill="#00d2ff" font-size="9.5" font-family="ui-monospace, monospace">RING 3: DEEP DOMINOES</text>' +
-  '</svg>';
-}
-
-function inspectFile(path) {
-  selectedPath = path;
-  const n = REPORT.nodes.find(x => x.path === path);
-  if (!n) return;
-
-  const hops = (n.blastHops && n.blastHops.length)
-    ? [...n.blastHops].sort((a, b) => a.hop - b.hop)
-    : n.impactedFiles.map(p => ({ path: p, hop: 1 }));
-
-  const hopHtml = hops.length
-    ? hops.map(h => {
-        const col = h.hop === 1 ? '#ff2e63' : (h.hop === 2 ? '#ffb800' : '#00d2ff');
-        return '<div class="hop-row"><span class="mono">' + esc(h.path) + '</span><span class="hop-tag" style="color:' + col + ';border:1px solid ' + col + '">HOP ' + h.hop + '</span></div>';
-      }).join('')
-    : '<div class="sub-meta" style="padding:6px 0">No downstream files in the static dependency graph.</div>';
-
-  const impHtml = n.imports.length
-    ? n.imports.map(p => '<div class="hop-row"><span class="mono">' + esc(p) + '</span><span class="hop-tag" style="color:#00f5a0;border:1px solid rgba(0,245,160,0.4)">IMPORT</span></div>').join('')
-    : '<div class="sub-meta" style="padding:6px 0">0 local module imports (leaf substrate).</div>';
-
-  document.getElementById('shockwave-inspector').innerHTML =
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-      '<span class="tier-badge tier-' + esc(n.tier) + '">' + esc(n.tier.replace('_', '-')) + '</span>' +
-      '<span class="sub-meta">RISK SCORE: <strong style="color:#fff">' + n.riskScore + '/100</strong></span>' +
-    '</div>' +
-    '<h3 class="mono" style="margin:10px 0 4px;font-size:14.5px;color:#fff">' + esc(n.path) + '</h3>' +
-    '<div class="sub-meta">' + esc(n.domain) + '  //  ' + n.lines + ' LOC  //  ' + n.churn + ' RECENT COMMITS</div>' +
-    '<div class="radar-stage">' + renderRadarSvg(n) + '</div>' +
-    '<div style="font-family:var(--mono);font-size:11px;color:var(--critical);font-weight:700">DEPENDENT FILES · ' + n.blastCount + ' FILES (' + n.blastRadiusPct + '%)</div>' +
-    '<div class="hop-list">' + hopHtml + '</div>' +
-    '<div style="font-family:var(--mono);font-size:11px;color:var(--emerald);font-weight:700;margin-top:14px">DIRECT IMPORTS (' + n.imports.length + ')</div>' +
-    '<div class="hop-list">' + impHtml + '</div>';
-
+let maxFileRows = 100;
+document.getElementById('more-files').addEventListener('click', () => {
+  maxFileRows += 100;
   renderTable();
-}
+});
 
 function renderTable() {
   const q = document.getElementById('search-box').value.trim().toLowerCase();
@@ -2075,7 +2744,10 @@ function renderTable() {
   });
 
   const body = document.getElementById('files-tbody');
-  body.innerHTML = filtered.slice(0, 300).map(n => {
+  const count = Math.min(filtered.length, maxFileRows);
+  document.getElementById('file-total').textContent = count + ' of ' + filtered.length + ' matching files';
+  document.getElementById('more-files').hidden = filtered.length <= count;
+  body.innerHTML = filtered.slice(0, count).map(n => {
     const sel = n.path === selectedPath ? ' selected' : '';
     return '<tr class="file-row' + sel + '">' +
       '<td class="mono"><button class="file-link" type="button" data-file="' + esc(n.path) + '">' + esc(n.path) + '</button>' + (n.isOrphan ? ' <span class="tier-badge" style="color:#ffb800;margin-left:6px">ORPHAN</span>' : '') + '</td>' +
@@ -2090,7 +2762,7 @@ function renderTable() {
 function renderForensics() {
   const dryEl = document.getElementById('dry-list');
   if (REPORT.dryClusters.length === 0) {
-    dryEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">CLEAN //</span> Zero cross-file duplicate code blocks detected across runtime sources.</div>';
+    dryEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">CLEAN //</span> No duplicate blocks detected in the files read.</div>';
   } else {
     dryEl.innerHTML = REPORT.dryClusters.map(c =>
       '<div class="forensic-card">' +
@@ -2121,7 +2793,7 @@ function renderForensics() {
   const orphans = REPORT.nodes.filter(n => n.isOrphan);
   const orpEl = document.getElementById('orphans-list');
   if (orphans.length === 0) {
-    orpEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">ZERO DEAD FILES //</span> Every non-entrypoint runtime module has at least one importer.</div>';
+    orpEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">NO CANDIDATES //</span> No unreferenced files detected in this scan.</div>';
   } else {
     orpEl.innerHTML = '<div class="forensic-card"><div class="mono">' +
       orphans.slice(0, 80).map(o => '<div class="hop-row"><span>' + esc(o.path) + '</span><span class="sub-meta">' + o.lines + ' LOC</span></div>').join('') +
@@ -2129,25 +2801,6 @@ function renderForensics() {
   }
 }
 
-const graph = document.getElementById('flow-svg-mount');
-document.getElementById('flow-hud-card').addEventListener('click', event => {
-  const button = event.target.closest('[data-impact-file]');
-  if (button) jumpToShockwave(button.dataset.impactFile);
-});
-function activateGraphNode(event) {
-  const node = event.target.closest('[data-file]');
-  if (!node) return;
-  selectFlowNode(node.dataset.file);
-  if (event.type === 'keydown') {
-    [...graph.querySelectorAll('[data-file]')].find(item => item.dataset.file === node.dataset.file)?.focus();
-  }
-}
-graph.addEventListener('click', activateGraphNode);
-graph.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  event.preventDefault();
-  activateGraphNode(event);
-});
 const riskMap = document.getElementById('fish-svg-mount');
 function openRiskFile(event) {
   const node = event.target.closest('[data-file]');
@@ -2167,19 +2820,17 @@ document.addEventListener('keydown', event => {
 document.getElementById('files-tbody').addEventListener('click', event => {
   const file = event.target.closest('button[data-file]');
   if (!file) return;
-  inspectFile(file.dataset.file);
-  [...document.querySelectorAll('#files-tbody button[data-file]')].find(item => item.dataset.file === file.dataset.file)?.focus();
+  jumpToShockwave(file.dataset.file);
 });
 
 initHudHeader();
-bindPanZoom('flow-stage', 'flow');
 bindPanZoom('fish-stage', 'fish');
-renderFlowchart();
+flowGraph.load(REPORT);
 renderFishbone();
 renderTable();
 if (selectedPath) inspectFile(selectedPath);
 renderForensics();
-if (!SAMPLE_REPORT) detectLocalEngine();
+detectLocalEngine();
 
 document.getElementById('scan-modal').addEventListener('keydown', event => {
   const close = document.getElementById('scan-modal-close');

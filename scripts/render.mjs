@@ -9,7 +9,11 @@
 
 import { readFileSync } from "node:fs";
 
-const CLIENT_UI_JS = readFileSync(new URL("./client-ui.js", import.meta.url), "utf8");
+const CLIENT_UI_JS = [
+  readFileSync(new URL("./graph.js", import.meta.url), "utf8"),
+  readFileSync(new URL("./client-ui.js", import.meta.url), "utf8"),
+].join("\n");
+const BLAST_JS = readFileSync(new URL("./blast.js", import.meta.url), "utf8");
 const INTERFACE_CSS = readFileSync(new URL("./interface.css", import.meta.url), "utf8").replace(
   /url\("assets\/([^"]+\.woff2)"\)/g,
   (_, filename) => {
@@ -232,7 +236,7 @@ export function renderHtmlReport(report, { sample = false } = {}) {
     <section class="wrap report-workspace" aria-labelledby="hud-repo-title">
       <header class="report-head">
         <div class="report-identity">
-          <p class="report-kicker" id="report-kicker">${sample ? "Sample repository" : "Repository report"}</p>
+          <p class="report-kicker" id="report-kicker">${sample ? "Example graph · Select Analyze repository to scan the Git URL" : "Repository report"}</p>
           <h2 id="hud-repo-title"></h2>
           <p class="sub-meta" id="hud-repo-sub"></p>
         </div>
@@ -260,23 +264,49 @@ export function renderHtmlReport(report, { sample = false } = {}) {
             <span><i class="legend-dot" style="background:var(--critical)" aria-hidden="true"></i>Critical</span>
             <span><i class="legend-dot" style="background:var(--structural)" aria-hidden="true"></i>Structural</span>
             <span><i class="legend-dot" style="background:var(--cosmetic)" aria-hidden="true"></i>UI and styles</span>
+            <span><i class="legend-dot" style="background:var(--muted)" aria-hidden="true"></i>Non-critical</span>
           </div>
         </div>
         <div class="canvas-layout">
           <div class="stage-shell" id="flow-stage">
             <div class="stage-toolbar">
-              <button class="tool-btn" aria-label="Zoom graph in" onclick="zoomStage('flow', 1.2)">+</button>
-              <button class="tool-btn" aria-label="Zoom graph out" onclick="zoomStage('flow', 0.82)">−</button>
-              <button class="tool-btn" onclick="resetStage('flow')">Fit</button>
-              <button class="tool-btn" onclick="clearFlowFocus()">Clear</button>
-              <button class="tool-btn" data-expand aria-pressed="false" onclick="toggleFullscreen('flow-stage')">Expand</button>
+              <label class="flow-filter">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
+                <input id="flow-search" type="search" aria-label="Filter graph by file path" placeholder="Filter paths…" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="flow-controls">
+                <button class="tool-btn" aria-label="Zoom graph out" title="Zoom out (−)" onclick="flowGraph.zoom(1 / 1.25)">−</button>
+                <output id="flow-zoom" aria-live="off" aria-label="Zoom level"></output>
+                <button class="tool-btn" aria-label="Zoom graph in" title="Zoom in (+)" onclick="flowGraph.zoom(1.25)">+</button>
+                <button class="tool-btn" title="Fit all visible files (0)" onclick="flowGraph.fit()">Fit</button>
+                <button class="tool-btn" title="Restore the original layout and clear filters" onclick="flowGraph.reset()">Reset</button>
+                <button class="tool-btn" data-expand aria-pressed="false" onclick="toggleFullscreen('flow-stage')">Expand</button>
+              </div>
             </div>
-            <div id="flow-svg-mount" class="graph-mount"></div>
+            <div id="flow-svg-mount" class="graph-mount" tabindex="0" role="group" aria-label="Interactive dependency graph" aria-describedby="flow-help">
+              <p class="sr-only" id="flow-help">Arrows point from a file to its imports. Drag a file to move it or the canvas to pan. Use pinch or Control and scroll to zoom. On the keyboard, press plus or minus to zoom and zero to fit. Arrow keys move a focused file or pan the canvas. Enter selects a file.</p>
+              <svg aria-label="Repository dependency graph" role="group">
+                <defs>
+                  <linearGradient id="flow-face" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#1d3044"/><stop offset="1" stop-color="#111f30"/></linearGradient>
+                  <marker id="flow-arrow" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5"><path d="M0 0 10 5 0 10 2 5Z" fill="#6ecadd"/></marker>
+                  <marker id="flow-import" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5"><path d="M0 0 10 5 0 10 2 5Z" fill="var(--mint)"/></marker>
+                  <marker id="flow-dependent" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5"><path d="M0 0 10 5 0 10 2 5Z" fill="var(--rose)"/></marker>
+                </defs>
+                <g id="flow-pan-group"></g>
+              </svg>
+              <p id="flow-empty" hidden></p>
+            </div>
+            <div class="flow-status">
+              <span id="flow-counts" role="status"></span>
+              <button class="tool-btn" id="flow-more" aria-pressed="false" hidden>Show more</button>
+              <span id="flow-tips">Drag files or canvas · Arrows point to imports</span>
+              <button class="tool-btn" id="flow-blast" hidden></button>
+            </div>
           </div>
           <aside class="floating-card">
             <div class="panel-heading"><h3>File inspector</h3></div>
-            <label class="field-label" for="flow-file-select">File in graph
-              <select id="flow-file-select" onchange="selectFlowNode(this.value)"></select>
+            <label class="field-label" for="flow-file-select">Find an indexed file
+              <select id="flow-file-select" onchange="flowGraph.select(this.value)"></select>
             </label>
             <div id="flow-hud-card" class="graph-inspector" aria-live="polite"></div>
           </aside>
@@ -297,6 +327,8 @@ export function renderHtmlReport(report, { sample = false } = {}) {
       </section>
 
       <section id="view-blast" class="view" aria-label="Blast radius">
+        <section class="glass-panel shockwave-panel" id="shockwave-inspector" aria-label="Selected file details"></section>
+        <div id="file-inventory" class="panel-heading"><h3>File inventory</h3><span id="file-total" class="sub-meta" role="status"></span></div>
         <div class="control-bar">
           <input type="search" id="search-box" class="search-input" aria-label="Search files" placeholder="Search path or subsystem" oninput="renderTable()">
           <button class="pill-btn active" aria-pressed="true" onclick="setTierFilter('all', this)">All</button>
@@ -306,14 +338,14 @@ export function renderHtmlReport(report, { sample = false } = {}) {
           <button class="pill-btn" aria-pressed="false" onclick="setTierFilter('non_critical', this)">Other</button>
           <button class="pill-btn" aria-pressed="false" onclick="setTierFilter('orphan', this)">Orphans</button>
         </div>
-        <div class="explorer-layout">
+        <div class="inventory-layout">
           <div class="glass-panel table-scroll">
             <table>
               <thead><tr><th scope="col">File</th><th scope="col">Tier</th><th scope="col">Subsystem</th><th scope="col">Dependents</th><th scope="col">Fan-in / out</th></tr></thead>
               <tbody id="files-tbody"></tbody>
             </table>
           </div>
-          <aside class="glass-panel shockwave-panel" id="shockwave-inspector" aria-label="Selected file details"></aside>
+          <button class="tool-btn" type="button" id="more-files" hidden>Show more files</button>
         </div>
       </section>
 
@@ -342,6 +374,7 @@ export function renderHtmlReport(report, { sample = false } = {}) {
 let REPORT = ${safeJson};
 const SAMPLE_REPORT = ${sample};
 
+${BLAST_JS}
 ${CLIENT_UI_JS}
   </script>
 </body>

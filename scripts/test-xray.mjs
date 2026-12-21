@@ -9,7 +9,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyzeRepository } from "./xray.mjs";
@@ -85,13 +85,29 @@ function validateTenantPayloadShape(payload) {
     `import { handleRequest } from "../src/api/routes";\nconsole.log(handleRequest("test"));\n`
   );
 
+  symlinkSync(tmpRepo, join(tmpRepo, "src", "loop"), "dir");
+  writeFileSync(join(tmpRepo, "large.js"), " ".repeat(1_500_001));
+  mkdirSync(join(tmpRepo, "tools"), { recursive: true });
+  writeFileSync(join(tmpRepo, "tools/view.mjs"), 'export const ui = new URL("./ui.js", import.meta.url);');
+  writeFileSync(join(tmpRepo, "tools/ui.js"), "export const ready = true;");
+  writeFileSync(join(tmpRepo, "tools/ui.ts"), "export const ready = false;");
   const report = analyzeRepository(tmpRepo, "selftest/fixture");
+
+  assert.equal(report.nodes.some(n => n.path.includes("loop/")), false);
+  assert.deepEqual(report.nodes.find(n => n.path === "tools/view.mjs").imports, ["tools/ui.js"]);
+  assert.equal(report.coverage.largeFiles, 1);
+  assert.equal(report.coverage.sourceEligible, report.coverage.sourceRead + 1);
 
   // 1. Blast radius check: src/db/schema.ts should transitively impact session, policy, routes, index
   const schemaNode = report.nodes.find((n) => n.path === "src/db/schema.ts");
   assert.ok(schemaNode, "schema.ts node must exist");
   assert.equal(schemaNode.tier, "critical", "schema.ts must be classified as critical");
   assert.ok(schemaNode.blastCount >= 4, `Expected blastCount >= 4, got ${schemaNode.blastCount}`);
+
+  assert.equal(schemaNode.blastCount, 4);
+  assert.deepEqual(Object.fromEntries(schemaNode.blastHops.map(n => [n.path, n.hop])), {
+    "src/auth/session.ts": 1, "src/auth/policy.ts": 2, "src/api/routes.ts": 2, "src/index.ts": 3,
+  });
 
   // 2. Circular dependency check
   assert.equal(report.cycles.length, 1, "Must detect exact 1 circular dependency cluster");

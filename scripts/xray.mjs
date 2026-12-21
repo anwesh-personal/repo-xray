@@ -25,9 +25,10 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
+  lstatSync,
   writeFileSync,
 } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { renderHtmlReport, renderMarkdownReport } from "./render.mjs";
@@ -118,13 +119,17 @@ function deriveRepoName(target) {
   return basename(resolve(target));
 }
 
-function walkRepo(rootDir) {
+function walkRepo(rootDir, coverage) {
+  if (!lstatSync(rootDir).isDirectory()) throw new Error("Select a repository directory.");
+
   const files = [];
   function visit(current) {
     let entries = [];
     try {
       entries = readdirSync(current);
-    } catch {
+    } catch (error) {
+      if (current === rootDir) throw error;
+      coverage.treeIncomplete = true;
       return;
     }
     for (const entry of entries) {
@@ -132,14 +137,18 @@ function walkRepo(rootDir) {
       const full = join(current, entry);
       let st;
       try {
-        st = statSync(full);
+        st = lstatSync(full);
       } catch {
+        coverage.treeIncomplete = true;
         continue;
       }
       if (st.isSymbolicLink()) continue;
       if (st.isDirectory()) {
         visit(full);
-      } else if (st.isFile() && st.size <= 1_500_000) {
+      } else if (st.isFile() && st.size > 1_500_000) {
+        coverage.largeFiles++;
+        if (CODE_EXTS.has(extname(entry).toLowerCase())) coverage.excludedSource++;
+      } else if (st.isFile()) {
         const rel = relative(rootDir, full).replace(/\\/g, "/");
         files.push({ rel, full, ext: extname(entry).toLowerCase(), size: st.size });
       }
@@ -149,14 +158,14 @@ function walkRepo(rootDir) {
   return files.sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
-function getGitChurn(rootDir) {
+function getGitChurn(rootDir, coverage) {
   const churn = new Map();
   if (!existsSync(join(rootDir, ".git"))) return churn;
   try {
     const out = execFileSync(
       "git",
       ["log", "-n", "100", "--name-only", "--pretty=format:"],
-      { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+      { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15_000, maxBuffer: 8 * 1024 * 1024 }
     );
     for (const line of out.split("\n")) {
       const f = line.trim().replace(/\\/g, "/");
@@ -164,7 +173,7 @@ function getGitChurn(rootDir) {
       churn.set(f, (churn.get(f) || 0) + 1);
     }
   } catch {
-    // Ignore git log failures on shallow or detached trees
+    coverage.churnUnavailable = true;
   }
   return churn;
 }
@@ -211,13 +220,19 @@ function parseFileImports(file, content, fileSet, allFiles, goModuleName) {
     let m;
     while ((m = staticRe.exec(content)) !== null) specs.push(m[1]);
     while ((m = dynRe.exec(content)) !== null) specs.push(m[1]);
+    const resources = /\bnew\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
+    while ((m = resources.exec(content)) !== null) {
+      // Only code and styles are runtime dependencies here. Build output paths
+      // and image files also use new URL(..., import.meta.url).
+      if (/\.(?:[cm]?js|jsx|tsx?|css|scss|sass|less)$/i.test(m[1])) specs.push(m[1]);
+    }
 
     for (const raw of specs) {
       const spec = raw.split("?")[0];
       let candidateBase = null;
       if (spec.startsWith(".")) {
         candidateBase = join(dir, spec).replace(/\\/g, "/");
-        if (candidateBase.endsWith(".js") || candidateBase.endsWith(".mjs")) {
+        if (!fileSet.has(candidateBase) && (candidateBase.endsWith(".js") || candidateBase.endsWith(".mjs"))) {
           const tsAlt = candidateBase.replace(/\.m?js$/, ".ts");
           if (fileSet.has(tsAlt)) {
             resolved.add(tsAlt);
@@ -226,7 +241,6 @@ function parseFileImports(file, content, fileSet, allFiles, goModuleName) {
         }
       } else if (spec.startsWith("@/") || spec.startsWith("~/")) {
         const stripped = spec.slice(2);
-        candidateBase = fileSet.has(`src/${stripped}`) ? `src/${stripped}` : `src/${stripped}`;
         const hit =
           tryResolveCandidate(`src/${stripped}`, fileSet) ||
           tryResolveCandidate(stripped, fileSet);
@@ -437,6 +451,7 @@ function detectDryViolations(codeFilesWithContent) {
 function isTestPath(rel) {
   const lower = rel.toLowerCase();
   return (
+    /(^|\/)test[-_][^/]+\.[^.]+$/.test(lower) ||
     lower.includes(".test.") ||
     lower.includes(".spec.") ||
     lower.endsWith("_test.go") ||
@@ -526,9 +541,10 @@ function classifyTier(file, blastCount, blastRadiusPct, inDegree, outDegree) {
 }
 
 export function analyzeRepository(rootDir, repoLabel) {
-  const allFiles = walkRepo(rootDir);
+  const coverage = { treeIncomplete: false, largeFiles: 0, excludedSource: 0 };
+  const allFiles = walkRepo(rootDir, coverage);
   const fileSet = new Set(allFiles.map((f) => f.rel));
-  const churnMap = getGitChurn(rootDir);
+  const churnMap = getGitChurn(rootDir, coverage);
 
   let goModuleName = "";
   if (fileSet.has("go.mod")) {
@@ -586,8 +602,8 @@ export function analyzeRepository(rootDir, repoLabel) {
   for (const f of allFiles) {
     const hopMap = new Map();
     const queue = (reverseAdjacency.get(f.rel) || []).map((p) => ({ path: p, hop: 1 }));
-    while (queue.length > 0) {
-      const { path: curr, hop } = queue.shift();
+    for (let i = 0; i < queue.length; i++) {
+      const { path: curr, hop } = queue[i];
       if (hopMap.has(curr) || curr === f.rel) continue;
       hopMap.set(curr, hop);
       for (const next of reverseAdjacency.get(curr) || []) {
@@ -627,7 +643,7 @@ export function analyzeRepository(rootDir, repoLabel) {
     nodes.push({
       path: f.rel,
       ext: f.ext || "file",
-      lines: lineCounts.get(f.rel) || 0,
+      lines: lineCounts.get(f.rel) ?? null,
       tier,
       domain,
       inDegree,
@@ -635,7 +651,7 @@ export function analyzeRepository(rootDir, repoLabel) {
       blastCount,
       blastRadiusPct,
       riskScore,
-      churn: churnMap.get(f.rel) || 0,
+      churn: churnMap.size ? churnMap.get(f.rel) || 0 : null,
       isEntrypoint: isEntrypointPath(f.rel),
       isOrphan,
       imports: adjacency.get(f.rel) || [],
@@ -687,14 +703,14 @@ export function analyzeRepository(rootDir, repoLabel) {
     scannedAt: new Date().toISOString(),
     repo: repoLabel,
     coverage: {
-      provider: "Local checkout",
-      sourceEligible: allFiles.filter((file) => CODE_EXTS.has(file.ext)).length,
+      provider: "Local checkout", ...coverage,
+      sourceEligible: coverage.excludedSource + allFiles.filter((file) => CODE_EXTS.has(file.ext)).length,
       sourceRead: codeFilesWithContent.length,
     },
     summary: {
       totalFiles: nodes.length,
       totalEdges: edges.length,
-      runtimeCodeFiles: totalRuntimeCodeFiles,
+      runtimeCodeFiles: allFiles.filter(f => CODE_EXTS.has(f.ext) && !isTestPath(f.rel)).length,
       circularClusters: cycles.length,
       dryViolationClusters: dryClusters.length,
       tierCounts,
@@ -707,34 +723,50 @@ export function analyzeRepository(rootDir, repoLabel) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const { target, outDir } = parseArgs(process.argv);
-  let scanDir = "";
-  let tempCloneDir = "";
-
+export function analyzeTarget(target) {
+  if (!target || target.startsWith("-") || /[\r\n\0]/.test(target)) throw new Error("Invalid repository path.");
+  if (/^https?:\/\/[^/]*@/i.test(target) || /^(?:https?|ssh):\/\/[^/?#]*:[^/@]+@/i.test(target)) {
+    throw new Error("Use a Git credential manager instead of including credentials in the URL.");
+  }
+  if (isRemoteGitUrl(target) && !target.startsWith("git@")) {
+    const url = new URL(target);
+    if (!url.hostname || url.username && url.protocol !== "ssh:" || url.password || url.pathname.length < 2) throw new Error("Invalid repository URL.");
+    url.search = url.hash = "";
+    target = url.href;
+  }
+  const label = deriveRepoName(target);
+  if (!isRemoteGitUrl(target)) {
+    const dir = resolve(target);
+    if (!existsSync(dir)) throw new Error("Local path not found.");
+    return analyzeRepository(dir, label);
+  }
+  const scratch = mkdtempSync(join(tmpdir(), "repo-xray-"));
+  const original = lstatSync(scratch);
   try {
-    const repoLabel = deriveRepoName(target);
-    if (isRemoteGitUrl(target)) {
-      if (target.startsWith("-")) {
-        throw new Error("Invalid repository URL");
-      }
-      tempCloneDir = mkdtempSync(join(tmpdir(), "repo-xray-"));
-      console.log(`Cloning ${target} (shallow depth=50)...`);
-      execFileSync("git", ["clone", "--depth", "50", "--", target, tempCloneDir], {
-        stdio: "inherit",
+    try {
+      execFileSync("git", ["clone", "--depth", "50", "--", target, scratch], {
+        stdio: ["ignore", "pipe", "pipe"], timeout: 120_000,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
       });
-      scanDir = tempCloneDir;
-    } else {
-      scanDir = resolve(target);
-      if (!existsSync(scanDir)) {
-        console.error(`Error: Local path does not exist: ${scanDir}`);
-        process.exit(1);
-      }
+    } catch (error) {
+      throw new Error(error.code === "ETIMEDOUT" ? "Git clone timed out." : "Unable to clone. Check the repository URL and your Git credentials.");
     }
+    const report = analyzeRepository(scratch, label);
+    report.coverage.revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: scratch, encoding: "utf8" }).trim();
+    return report;
+  } finally {
+    const current = lstatSync(scratch);
+    if (!current.isDirectory() || current.dev !== original.dev || current.ino !== original.ino) {
+      throw new Error("Temporary directory changed. Cleanup was cancelled.");
+    }
+    rmSync(scratch, { recursive: true, maxRetries: 3 });
+  }
+}
 
-    console.log(`Scanning dependency topology and blast radius for ${repoLabel}...`);
-    const report = analyzeRepository(scanDir, repoLabel);
-
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { target, outDir } = parseArgs(process.argv);
+  try {
+    const report = analyzeTarget(target);
     mkdirSync(outDir, { recursive: true });
     const jsonPath = join(outDir, "xray.json");
     const mdPath = join(outDir, "xray.md");
@@ -757,9 +789,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`  HTML Dashboard : ${htmlPath}`);
     console.log(`  Markdown/Mermaid: ${mdPath}`);
     console.log(`  Agent JSON     : ${jsonPath}`);
-  } finally {
-    if (tempCloneDir && existsSync(tempCloneDir)) {
-      rmSync(tempCloneDir, { recursive: true, force: true });
-    }
+  } catch (error) {
+    console.error("X-Ray error:", error.message);
+    process.exitCode = 1;
   }
 }

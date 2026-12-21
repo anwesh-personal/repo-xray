@@ -2,13 +2,11 @@
 
 let currentTierFilter = 'all';
 let selectedPath = (REPORT.nodes && REPORT.nodes[0]) ? REPORT.nodes[0].path : null;
-let flowFocusPath = null;
 let localEngineBase = null;
 let scanTimerId = null;
 let scanStartMs = 0;
 
 const stages = {
-  flow: { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0, groupEl: null },
   fish: { scale: 1, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0, groupEl: null }
 };
 
@@ -51,18 +49,14 @@ async function detectLocalEngine() {
   if (dot) dot.style.display = 'none';
   txt.textContent = 'PROBING ENGINE...';
 
-  const candidates = [];
-  if (location.protocol === 'http:' || location.protocol === 'https:') {
-    candidates.push(location.origin);
-  }
-  candidates.push('http://127.0.0.1:7788');
-
+  const loopback = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname);
+  const candidates = loopback ? [location.origin] : [];
   for (const base of candidates) {
     try {
       const res = await fetchWithTimeout(base + '/api/health', {}, 650);
       if (res.ok) {
         const data = await res.json();
-        if (data && data.ok) {
+        if (data?.ok && data.mode === 'local-git-engine') {
           localEngineBase = base;
           if (spinner) spinner.style.display = 'none';
           if (dot) {
@@ -75,8 +69,9 @@ async function detectLocalEngine() {
           return;
         }
       }
-    } catch (_) {
-      // Ignore unreachable candidate
+    } catch {
+      // Continue with the public provider if the local server is offline.
+      localEngineBase = null;
     }
   }
 
@@ -131,6 +126,7 @@ function openScanModal(target) {
 
   scanStartMs = performance.now();
   const timerEl = document.getElementById('scan-elapsed-timer');
+  timerEl.textContent = '0.0s';
   if (scanTimerId) clearInterval(scanTimerId);
   scanTimerId = setInterval(() => {
     const sec = ((performance.now() - scanStartMs) / 1000).toFixed(1);
@@ -164,20 +160,19 @@ function loadNewReport(newReport) {
   REPORT = newReport;
   document.body.classList.remove('sample-report');
   document.getElementById('report-kicker').textContent = 'Repository report';
-  flowFocusPath = null;
   selectedPath = (REPORT.nodes && REPORT.nodes[0]) ? REPORT.nodes[0].path : null;
   document.title = 'Repo X-Ray · ' + REPORT.repo;
-  resetStage('flow');
   resetStage('fish');
   document.getElementById('search-box').value = '';
   setTierFilter('all', document.querySelector('.pill-btn'));
+  maxFileRows = 100;
   switchTab('flowchart');
   initHudHeader();
-  renderFlowchart();
+  flowGraph.load(REPORT);
   renderFishbone();
   renderTable();
   if (selectedPath) inspectFile(selectedPath);
-  else document.getElementById('shockwave-inspector').innerHTML = '';
+  else document.getElementById('shockwave-inspector').textContent = 'No files available for analysis.';
   renderForensics();
   setTimeout(() => {
     closeScanModal();
@@ -209,12 +204,13 @@ function highestImpact(nodes = REPORT.nodes, count = 5) {
 function coverageDescription() {
   const coverage = REPORT.coverage;
   if (!coverage) return 'Static imports in the files included in this report.';
-  const count = coverage.sourceRead + ' of ' + coverage.sourceEligible + ' supported source files read';
-  return count + (coverage.treeIncomplete ? ' · partial file inventory' : '') + ' · static imports';
+  const partial = coverage.sourceRead < coverage.sourceEligible || coverage.treeIncomplete;
+  const count = (partial ? 'Partial analysis · ' : '') + coverage.sourceRead + ' of ' + coverage.sourceEligible + ' supported source files read';
+  return count + (coverage.treeIncomplete ? ' · partial file inventory' : '') + (coverage.churnUnavailable ? ' · history unavailable' : '') + ' · static imports';
 }
 
 function downloadImpactBrief() {
-  const text = value => String(value ?? '').replace(/[\r\n|\x60]/g, ' ');
+  const text = value => String(value ?? '').replace(/[\r\n|\x60<>]/g, ' ');
   const scope = REPORT.coverage;
   const { totalFiles, totalEdges, circularClusters, dryViolationClusters } = REPORT.summary;
   const rows = highestImpact().map(node =>
@@ -278,7 +274,7 @@ function tryResolveBrowser(base, fileSet) {
 
 function isTestFileBrowser(rel) {
   const l = rel.toLowerCase();
-  return l.includes('.test.') || l.includes('.spec.') || l.endsWith('_test.go') || l.startsWith('test/') || l.startsWith('tests/') || l.includes('/__tests__/') || l.includes('/examples/') || l.includes('/fixtures/');
+  return /(^|\/)test[-_][^/]+\.[^.]+$/.test(l) || l.endsWith('_test.rs') || l.includes('.test.') || l.includes('.spec.') || l.endsWith('_test.go') || l.startsWith('test/') || l.startsWith('tests/') || l.includes('/__tests__/') || l.includes('/examples/') || l.includes('/fixtures/');
 }
 
 function isEntryBrowser(rel) {
@@ -287,21 +283,27 @@ function isEntryBrowser(rel) {
   return /^(main|index|app|server|cli|mod|lib|page|layout|route|worker)\.(ts|tsx|js|jsx|mjs|py|rs|go)$/.test(b) || l.startsWith('scripts/') || l.startsWith('bin/') || l.startsWith('cmd/');
 }
 
-function parseImportsBrowser(rel, ext, content, fileSet) {
+function parseImportsBrowser(rel, ext, content, fileSet, goModule) {
   const out = new Set();
   const dir = dirOf(rel);
   if (['.ts','.tsx','.js','.jsx','.mjs','.cjs'].includes(ext)) {
     const re1 = /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
     const re2 = /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+    const resources = /\bnew\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
     const specs = [];
     let m;
     while ((m = re1.exec(content)) !== null) specs.push(m[1]);
     while ((m = re2.exec(content)) !== null) specs.push(m[1]);
+    while ((m = resources.exec(content)) !== null) {
+      // Only code and styles are runtime dependencies here. Build output paths
+      // and image files also use new URL(..., import.meta.url).
+      if (/\.(?:[cm]?js|jsx|tsx?|css|scss|sass|less)$/i.test(m[1])) specs.push(m[1]);
+    }
     for (const raw of specs) {
       const sp = raw.split('?')[0];
       if (sp.startsWith('.')) {
         const base = normJoin(dir, sp);
-        if (base.endsWith('.js') || base.endsWith('.mjs')) {
+        if (!fileSet.has(base) && (base.endsWith('.js') || base.endsWith('.mjs'))) {
           const tsAlt = base.replace(/\.m?js$/, '.ts');
           if (fileSet.has(tsAlt)) { out.add(tsAlt); continue; }
         }
@@ -321,6 +323,14 @@ function parseImportsBrowser(rel, ext, content, fileSet) {
       if (!mod) continue;
       const hit = tryResolveBrowser(mod, fileSet) || tryResolveBrowser('src/' + mod, fileSet) || tryResolveBrowser(normJoin(dir, mod), fileSet);
       if (hit && hit !== rel) out.add(hit);
+    }
+  } else if (ext === '.go' && goModule) {
+    const dirs = new Set();
+    for (const match of content.matchAll(/"([^"\n]+)"/g)) {
+      if (match[1].startsWith(goModule + '/')) dirs.add(match[1].slice(goModule.length + 1));
+    }
+    for (const path of fileSet) {
+      if (dirs.has(dirOf(path)) && path.endsWith('.go') && !path.endsWith('_test.go') && path !== rel) out.add(path);
     }
   } else if (ext === '.rs') {
     const modRe = /^\s*(?:pub\s+)?mod\s+([a-zA-Z0-9_]+)\s*;/gm;
@@ -356,6 +366,7 @@ function simpleHash(str) {
 
 function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
   const fileSet = new Set(allRelPaths);
+  const goModule = filesWithText.find(file => file.rel === 'go.mod')?.content.match(/^\s*module\s+(\S+)/m)?.[1];
   const adj = new Map();
   const rev = new Map();
   const locMap = new Map();
@@ -367,7 +378,7 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
     locMap.set(f.rel, f.content.split('\n').length);
     const ext = extOf(f.rel);
     if (CODE_EXT_SET.has(ext)) {
-      const imps = parseImportsBrowser(f.rel, ext, f.content, fileSet);
+      const imps = parseImportsBrowser(f.rel, ext, f.content, fileSet, goModule);
       adj.set(f.rel, imps);
       for (const t of imps) {
         if (!rev.has(t)) rev.set(t, []);
@@ -385,8 +396,8 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
     const ext = extOf(rel);
     const hopMap = new Map();
     const q = (rev.get(rel) || []).map(p => ({ path: p, hop: 1 }));
-    while (q.length) {
-      const { path: curr, hop } = q.shift();
+    for (let i = 0; i < q.length; i++) {
+      const { path: curr, hop } = q[i];
       if (hopMap.has(curr) || curr === rel) continue;
       hopMap.set(curr, hop);
       for (const nxt of rev.get(curr) || []) if (!hopMap.has(nxt)) q.push({ path: nxt, hop: hop + 1 });
@@ -420,8 +431,8 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
     const riskScore = Math.min(100, Math.round(blastRadiusPct * 0.65 + Math.min(20, inDegree * 4) + (tier === 'critical' ? 15 : 0)));
 
     nodes.push({
-      path: rel, ext: ext || 'file', lines: locMap.get(rel) || 0, tier, domain,
-      inDegree, outDegree, blastCount, blastRadiusPct, riskScore, churn: 0,
+      path: rel, ext: ext || 'file', lines: locMap.get(rel) ?? null, tier, domain,
+      inDegree, outDegree, blastCount, blastRadiusPct, riskScore, churn: null,
       isEntrypoint: isEntryBrowser(rel), isOrphan,
       imports: adj.get(rel) || [], directImporters: rev.get(rel) || [],
       impactedFiles, blastHops, maxBlastDepth
@@ -486,9 +497,9 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
   return {
     scannedAt: new Date().toISOString(),
     repo: repoLabel,
-    coverage: { ...coverage, sourceRead: filesWithText.length },
+    coverage: { ...coverage, sourceRead: filesWithText.filter(f => CODE_EXT_SET.has(extOf(f.rel))).length },
     summary: {
-      totalFiles: nodes.length, totalEdges: edges.length, runtimeCodeFiles: runtimeTotal,
+      totalFiles: nodes.length, totalEdges: edges.length, runtimeCodeFiles: allRelPaths.filter(p => CODE_EXT_SET.has(extOf(p)) && !isTestFileBrowser(p)).length,
       circularClusters: cycles.length, dryViolationClusters: dryClusters.length,
       tierCounts: {
         critical: nodes.filter(n => n.tier === 'critical').length,
@@ -502,20 +513,25 @@ function buildReportInBrowser(filesWithText, allRelPaths, repoLabel, coverage) {
   };
 }
 
+function requestSource(url) {
+  return fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(25000) });
+}
+
 async function scanViaBrowserCors(rawUrl) {
-  const ghMatch = rawUrl.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/?#]+?)(?:\.git)?(?:\/.*)?$/i);
+  rawUrl = rawUrl.split(/[?#]/)[0];
+  const ghMatch = rawUrl.match(/^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/i);
   const glMatch = rawUrl.match(/^https?:\/\/gitlab\.com\/(.+?)(?:\.git)?(?:\/-\/.*)?\/?$/i);
 
   if (ghMatch) {
     const owner = ghMatch[1], repo = ghMatch[2];
     setScanPhase(1, 18, 'Querying GitHub repository metadata (' + owner + '/' + repo + ')...');
-    const metaRes = await fetch('https://api.github.com/repos/' + owner + '/' + repo);
+    const metaRes = await requestSource('https://api.github.com/repos/' + owner + '/' + repo);
     if (!metaRes.ok) throw new Error('GitHub API returned HTTP ' + metaRes.status + '. For private repos or rate limits, start the local engine: node scripts/serve.mjs');
     const meta = await metaRes.json();
     const branch = meta.default_branch || 'main';
 
     const apiRoot = 'https://api.github.com/repos/' + owner + '/' + repo;
-    const headRes = await fetch(apiRoot + '/commits/' + encodeURIComponent(branch));
+    const headRes = await requestSource(apiRoot + '/commits/' + encodeURIComponent(branch));
     if (!headRes.ok) throw new Error('Could not resolve ' + branch + ' (HTTP ' + headRes.status + ').');
     const head = await headRes.json();
     const revision = head.sha;
@@ -523,12 +539,12 @@ async function scanViaBrowserCors(rawUrl) {
     if (!revision || !treeSha) throw new Error('GitHub did not return a revision and file tree for ' + branch + '.');
 
     setScanPhase(1, 28, 'Reading the file tree for ' + revision.slice(0, 8) + '…');
-    const treeRes = await fetch(apiRoot + '/git/trees/' + encodeURIComponent(treeSha) + '?recursive=1');
+    const treeRes = await requestSource(apiRoot + '/git/trees/' + encodeURIComponent(treeSha) + '?recursive=1');
     if (!treeRes.ok) throw new Error('Failed to read GitHub tree (HTTP ' + treeRes.status + ')');
     const treeJson = await treeRes.json();
 
     const blobs = (treeJson.tree || []).filter(item => {
-      if (item.type !== 'blob') return false;
+      if (item.type !== 'blob' || item.mode === '120000') return false;
       const parts = item.path.split('/');
       return !parts.some(seg => IGNORED_SEGMENTS.has(seg));
     });
@@ -536,6 +552,8 @@ async function scanViaBrowserCors(rawUrl) {
     const sourceBlobs = blobs.filter(b => CODE_EXT_SET.has(extOf(b.path)));
     const codeBlobs = sourceBlobs.filter(b => (b.size || 0) < 400000).slice(0, 180);
 
+    const moduleFile = allPaths.includes('go.mod') && codeBlobs.some(b => b.path.endsWith('.go'));
+    if (moduleFile) codeBlobs.push({path: 'go.mod'});
     const fetched = [];
     const BATCH = 15;
     for (let i = 0; i < codeBlobs.length; i += BATCH) {
@@ -545,12 +563,12 @@ async function scanViaBrowserCors(rawUrl) {
       const slice = codeBlobs.slice(i, i + BATCH);
       const resArr = await Promise.allSettled(slice.map(async b => {
         const path = b.path.split('/').map(encodeURIComponent).join('/');
-        const r = await fetch('https://raw.githubusercontent.com/' + owner + '/' + repo + '/' + encodeURIComponent(revision) + '/' + path);
+        const r = await requestSource('https://raw.githubusercontent.com/' + owner + '/' + repo + '/' + encodeURIComponent(revision) + '/' + path);
         return r.ok ? { rel: b.path, content: await r.text() } : null;
       }));
       for (const item of resArr) if (item.status === 'fulfilled' && item.value) fetched.push(item.value);
     }
-    if (codeBlobs.length && !fetched.length) throw new Error('GitHub returned a tree, but none of the requested source files could be read.');
+    if (codeBlobs.length && !fetched.some(f => f.rel !== 'go.mod')) throw new Error('GitHub returned a tree, but none of the requested source files could be read.');
     setScanPhase(3, 88, 'Resolving imports and downstream dependents…');
     await new Promise(r => setTimeout(r, 60));
     return buildReportInBrowser(fetched, allPaths, owner + '/' + repo, {
@@ -562,26 +580,32 @@ async function scanViaBrowserCors(rawUrl) {
     const projPath = glMatch[1];
     const enc = encodeURIComponent(projPath);
     setScanPhase(1, 18, 'Querying GitLab project (' + projPath + ')...');
-    const metaRes = await fetch('https://gitlab.com/api/v4/projects/' + enc);
+    const metaRes = await requestSource('https://gitlab.com/api/v4/projects/' + enc);
     if (!metaRes.ok) throw new Error('GitLab API returned HTTP ' + metaRes.status + '. For private GitLab repos, start: node scripts/serve.mjs');
     const meta = await metaRes.json();
     const branch = meta.default_branch || 'main';
 
+    const head = await requestSource('https://gitlab.com/api/v4/projects/' + enc + '/repository/commits/' + encodeURIComponent(branch));
+    if (!head.ok) throw new Error('GitLab could not resolve the current revision.');
+    const revision = (await head.json()).id;
+    if (!revision) throw new Error('GitLab did not return a revision.');
     let page = 1;
     const allBlobs = [];
     while (page <= 5) {
       setScanPhase(1, 20 + page * 3, 'Fetching GitLab tree page ' + page + '...');
-      const tr = await fetch('https://gitlab.com/api/v4/projects/' + enc + '/repository/tree?recursive=true&per_page=100&page=' + page + '&ref=' + encodeURIComponent(branch));
+      const tr = await requestSource('https://gitlab.com/api/v4/projects/' + enc + '/repository/tree?recursive=true&per_page=100&page=' + page + '&ref=' + encodeURIComponent(revision));
       if (!tr.ok) throw new Error('Could not read the GitLab file tree (HTTP ' + tr.status + ').');
       const items = await tr.json();
       if (!items.length) break;
-      allBlobs.push(...items.filter(x => x.type === 'blob' && !x.path.split('/').some(s => IGNORED_SEGMENTS.has(s))));
+      allBlobs.push(...items.filter(x => x.type === 'blob' && x.mode !== '120000' && !x.path.split('/').some(s => IGNORED_SEGMENTS.has(s))));
       if (items.length < 100) break;
       page++;
     }
     const allPaths = allBlobs.map(b => b.path);
     const sourceBlobs = allBlobs.filter(b => CODE_EXT_SET.has(extOf(b.path)));
     const codeBlobs = sourceBlobs.slice(0, 160);
+    const moduleFile = allPaths.includes('go.mod') && codeBlobs.some(b => b.path.endsWith('.go'));
+    if (moduleFile) codeBlobs.push({path: 'go.mod'});
     const fetched = [];
     const BATCH = 12;
     for (let i = 0; i < codeBlobs.length; i += BATCH) {
@@ -590,16 +614,16 @@ async function scanViaBrowserCors(rawUrl) {
       setScanPhase(2, pct, 'Streaming GitLab source files (' + doneCount + ' / ' + codeBlobs.length + ')...');
       const slice = codeBlobs.slice(i, i + BATCH);
       const resArr = await Promise.allSettled(slice.map(async b => {
-        const r = await fetch('https://gitlab.com/api/v4/projects/' + enc + '/repository/files/' + encodeURIComponent(b.path) + '/raw?ref=' + encodeURIComponent(branch));
+        const r = await requestSource('https://gitlab.com/api/v4/projects/' + enc + '/repository/files/' + encodeURIComponent(b.path) + '/raw?ref=' + encodeURIComponent(revision));
         return r.ok ? { rel: b.path, content: await r.text() } : null;
       }));
       for (const item of resArr) if (item.status === 'fulfilled' && item.value) fetched.push(item.value);
     }
-    if (codeBlobs.length && !fetched.length) throw new Error('GitLab returned a tree, but none of the requested source files could be read.');
+    if (codeBlobs.length && !fetched.some(f => f.rel !== 'go.mod')) throw new Error('GitLab returned a tree, but none of the requested source files could be read.');
     setScanPhase(3, 88, 'Resolving imports and downstream dependents…');
     await new Promise(r => setTimeout(r, 60));
     return buildReportInBrowser(fetched, allPaths, projPath, {
-      provider: 'GitLab', ref: branch, sourceEligible: sourceBlobs.length, treeIncomplete: page > 5,
+      provider: 'GitLab', ref: branch, revision, sourceEligible: sourceBlobs.length, treeIncomplete: page > 5,
     });
   }
 
@@ -617,6 +641,11 @@ async function handleUrlSubmit(ev) {
   const target = input.value.trim();
   if (!target) { input.focus(); return; }
 
+  if (/^https?:\/\/[^/]*@/i.test(target) || /^(?:https?|ssh):\/\/[^/?#]*:[^/@]+@/i.test(target)) {
+    openScanModal('Repository URL');
+    failScanModal('Remove credentials from the URL. For private access, use your local Git credential manager.');
+    return;
+  }
   openScanModal(target);
   await detectLocalEngine();
 
@@ -666,7 +695,8 @@ function switchTab(id, btn) {
 function jumpToShockwave(path) {
   switchTab('blast', null);
   inspectFile(path);
-  document.getElementById('tab-btn-blast').focus();
+  document.getElementById('tab-btn-blast').focus({preventScroll:true});
+  document.querySelector('.nav-deck').scrollIntoView({block:'start'});
 }
 
 function toggleFullscreen(id) {
@@ -747,119 +777,6 @@ function bindPanZoom(stageId, key) {
   }, { passive: false });
 }
 
-function clearFlowFocus() {
-  flowFocusPath = null;
-  renderFlowchart();
-}
-
-function selectFlowNode(path) {
-  flowFocusPath = path || null;
-  renderFlowchart();
-}
-
-function renderFlowchart() {
-  const lanes = [
-    { name: 'Entry points', accepts: node => node.isEntrypoint && node.domain !== 'Data & Schema' },
-    { name: 'Routes & API', accepts: node => node.domain === 'Routing & API' },
-    { name: 'Data & configuration', accepts: node => ['Data & Schema', 'Build & Config'].includes(node.domain) },
-    { name: 'Core & security', accepts: node => node.tier === 'critical' || node.domain === 'Auth & Security' },
-    { name: 'Services & interface', accepts: () => true },
-  ].map(lane => ({ ...lane, nodes: [] }));
-
-  const connected = REPORT.nodes.filter(node => node.inDegree + node.outDegree > 0 || node.tier === 'critical');
-  for (const node of connected.slice(0, 45)) {
-    const lane = lanes.find(candidate => candidate.nodes.length < 9 && candidate.accepts(node));
-    lane?.nodes.push(node);
-  }
-
-  const columns = [lanes[0], lanes[1], lanes[4], lanes[3], lanes[2]].filter(lane => lane.nodes.length);
-  const nodeWidth = 188;
-  const nodeHeight = 50;
-  const width = Math.max(320, columns.length * 230 + 18);
-  const rows = Math.max(0, ...columns.map(lane => lane.nodes.length));
-  const height = Math.max(212, rows * 63 + 76);
-  document.getElementById('flow-stage').style.setProperty('--graph-rows', rows);
-  const positions = new Map();
-  const laneMarkup = columns.map((lane, column) => {
-    const x = 28 + column * 230;
-    lane.nodes.forEach((node, row) => positions.set(node.path, { node, x, y: 56 + row * 63 }));
-    return '<rect x="' + (x - 10) + '" y="12" width="' + (nodeWidth + 20) + '" height="' + (height - 24) +
-      '" rx="9" fill="#101b2a" stroke="#29415a"/><text x="' + x + '" y="39" fill="#bacde7" font-size="13" font-weight="700">' + lane.name + '</text>';
-  }).join('');
-
-  const focus = positions.get(flowFocusPath)?.node;
-  const imports = new Set(focus?.imports || []);
-  const dependents = new Set(focus?.impactedFiles || []);
-  const lines = REPORT.edges.map(edge => {
-    const a = positions.get(edge.from);
-    const b = positions.get(edge.to);
-    if (!a || !b) return '';
-    const outgoing = edge.from === focus?.path && imports.has(edge.to);
-    const incoming = dependents.has(edge.from) && (edge.to === focus?.path || dependents.has(edge.to));
-    const color = outgoing ? '#35f5c5' : incoming ? '#ff9ba7' : '#7192ad';
-    const right = a.x <= b.x;
-    const x1 = right ? a.x + nodeWidth : a.x;
-    const x2 = right ? b.x : b.x + nodeWidth;
-    const y1 = a.y + nodeHeight / 2;
-    const y2 = b.y + nodeHeight / 2;
-    const bend = Math.max(56, Math.abs(x2 - x1) / 2) * (right ? 1 : -1);
-    return '<path d="M ' + x1 + ' ' + y1 + ' C ' + (x1 + bend) + ' ' + y1 + ', ' + (x2 - bend) + ' ' + y2 +
-      ', ' + x2 + ' ' + y2 + '" fill="none" stroke="' + color + '" stroke-width="' + (outgoing || incoming ? 2.4 : 1.3) +
-      '" opacity="' + (focus && !outgoing && !incoming ? '.22' : '1') + '"/>';
-  }).join('');
-
-  const nodes = [...positions.values()].map(({ node, x, y }) => {
-    const selected = node.path === focus?.path;
-    const affected = dependents.has(node.path);
-    const imported = imports.has(node.path);
-    const border = selected || imported ? '#35f5c5' : affected ? '#ff9ba7' : '#3d5571';
-    const fill = selected ? '#173b3d' : affected ? '#392333' : '#192b3e';
-    const color = { critical: '#ff9ba7', structural: '#ffc881', cosmetic: '#76d8ef' }[node.tier] || '#9eacc2';
-    const filename = node.path.split('/').at(-1);
-    const label = filename.length > 19 ? filename.slice(0, 16) + '…' : filename;
-    return '<g class="node-group" role="button" tabindex="0" data-file="' + esc(node.path) +
-      '" aria-label="' + esc(node.path) + '" aria-pressed="' + selected +
-      '" opacity="' + (focus && !selected && !affected && !imported ? '.42' : '1') + '"><title>' + esc(node.path) + '</title>' +
-      '<rect class="node-card" x="' + x + '" y="' + y + '" width="' + nodeWidth + '" height="' + nodeHeight +
-      '" rx="6" fill="' + fill + '" stroke="' + border + '" stroke-width="' + (selected ? 2 : 1.2) + '"/>' +
-      '<circle cx="' + (x + 13) + '" cy="' + (y + 17) + '" r="3.8" fill="' + color + '"/>' +
-      '<text x="' + (x + 22) + '" y="' + (y + 22) + '" fill="#f4f8ff" font-size="13" font-weight="650" font-family="ui-monospace, monospace">' + esc(label) + '</text>' +
-      '<text x="' + (x + 13) + '" y="' + (y + 40) + '" fill="#b7c6dc" font-size="11">' + node.blastCount + ' affected · ' + node.blastRadiusPct + '%</text></g>';
-  }).join('');
-
-  document.getElementById('flow-svg-mount').innerHTML = positions.size
-    ? '<svg aria-label="Repository dependency graph" preserveAspectRatio="xMidYMin meet" viewBox="0 0 ' + width + ' ' + height + '">' +
-      '<g id="flow-pan-group">' + laneMarkup + lines + nodes + '</g></svg>'
-    : '<p class="graph-empty">No connected files in this report.</p>';
-  stages.flow.groupEl = document.getElementById('flow-pan-group');
-  applyStageTransform('flow');
-
-  const select = document.getElementById('flow-file-select');
-  select.innerHTML = '<option value="">Select a file</option>' + [...positions.keys()].map(path =>
-    '<option value="' + esc(path) + '">' + esc(path) + '</option>'
-  ).join('');
-  select.value = focus?.path || '';
-  select.disabled = !positions.size;
-  const card = document.getElementById('flow-hud-card');
-  if (!focus) {
-    const priorities = highestImpact();
-    card.innerHTML = priorities.length
-      ? '<h3>Highest downstream impact</h3><ul class="shortlist">' + priorities.map(node =>
-        '<li><button type="button" data-impact-file="' + esc(node.path) + '"><span class="mono">' + esc(node.path) +
-        '</span><strong>' + node.blastCount + ' <span class="sr-only">dependents</span></strong></button></li>'
-      ).join('') + '</ul><p class="panel-caption">Ranked by transitive dependents in this scan.</p>'
-      : '<p class="sub-meta">No downstream import chains detected. Open Blast radius to inspect indexed files.</p>';
-    return;
-  }
-
-  card.innerHTML = '<h3>' + esc(focus.path) + '</h3><p class="sub-meta">' + esc(focus.domain) + '</p>' +
-    '<dl><dt>Files affected</dt><dd>' + focus.blastCount + ' (' + focus.blastRadiusPct + '%)</dd>' +
-    '<dt>Direct imports</dt><dd>' + focus.imports.length + '</dd></dl>' +
-    '<p class="sub-meta"><span style="color:var(--emerald)">Mint</span> marks imports. <span style="color:var(--critical)">Rose</span> marks dependents.</p>' +
-    '<button class="tool-btn" type="button" id="open-file-impact">Inspect blast radius →</button>';
-  document.getElementById('open-file-impact').addEventListener('click', () => jumpToShockwave(focus.path));
-}
-
 function renderFishbone() {
   const W = 1520, H = 660, spineY = 330;
   let inner = '';
@@ -935,72 +852,11 @@ function setTierFilter(tier, btn) {
   renderTable();
 }
 
-function renderRadarSvg(node) {
-  const cx = 180, cy = 135;
-  const radii = [38, 76, 114];
-  const hops = node.blastHops || [];
-
-  let dots = '';
-  hops.slice(0, 36).forEach((h, idx) => {
-    const ringIdx = Math.min(2, (h.hop || 1) - 1);
-    const r = radii[ringIdx];
-    const angle = (idx * 137.5 * Math.PI) / 180;
-    const dx = (cx + r * Math.cos(angle)).toFixed(1);
-    const dy = (cy + r * Math.sin(angle)).toFixed(1);
-    const col = ringIdx === 0 ? '#ff2e63' : (ringIdx === 1 ? '#ffb800' : '#00d2ff');
-    dots += '<line x1="' + cx + '" y1="' + cy + '" x2="' + dx + '" y2="' + dy + '" stroke="' + col + '" stroke-width="0.7" opacity="0.28"/>';
-    dots += '<circle cx="' + dx + '" cy="' + dy + '" r="4" fill="' + col + '"><title>Hop ' + h.hop + ': ' + esc(h.path) + '</title></circle>';
-  });
-
-  return '<svg viewBox="0 0 360 270" width="100%" height="235">' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="114" fill="none" stroke="rgba(0,210,255,0.22)" stroke-dasharray="4 4"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="76" fill="none" stroke="rgba(255,184,0,0.28)" stroke-dasharray="4 4"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="38" fill="none" stroke="rgba(255,46,99,0.4)"/>' +
-    '<g class="radar-sweep"><path d="M ' + cx + ' ' + cy + ' L ' + cx + ' 21 A 114 114 0 0 1 265 60 Z" fill="rgba(255,46,99,0.11)"/></g>' +
-    dots +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="9" fill="#ffffff"/>' +
-    '<circle cx="' + cx + '" cy="' + cy + '" r="15" fill="none" stroke="#ff2e63" stroke-width="2"/>' +
-    '<text x="12" y="22" fill="#ff2e63" font-size="9.5" font-family="ui-monospace, monospace">RING 1: DIRECT HOP-1</text>' +
-    '<text x="12" y="36" fill="#ffb800" font-size="9.5" font-family="ui-monospace, monospace">RING 2: HOP-2 CASCADE</text>' +
-    '<text x="12" y="50" fill="#00d2ff" font-size="9.5" font-family="ui-monospace, monospace">RING 3: DEEP DOMINOES</text>' +
-  '</svg>';
-}
-
-function inspectFile(path) {
-  selectedPath = path;
-  const n = REPORT.nodes.find(x => x.path === path);
-  if (!n) return;
-
-  const hops = (n.blastHops && n.blastHops.length)
-    ? [...n.blastHops].sort((a, b) => a.hop - b.hop)
-    : n.impactedFiles.map(p => ({ path: p, hop: 1 }));
-
-  const hopHtml = hops.length
-    ? hops.map(h => {
-        const col = h.hop === 1 ? '#ff2e63' : (h.hop === 2 ? '#ffb800' : '#00d2ff');
-        return '<div class="hop-row"><span class="mono">' + esc(h.path) + '</span><span class="hop-tag" style="color:' + col + ';border:1px solid ' + col + '">HOP ' + h.hop + '</span></div>';
-      }).join('')
-    : '<div class="sub-meta" style="padding:6px 0">No downstream files in the static dependency graph.</div>';
-
-  const impHtml = n.imports.length
-    ? n.imports.map(p => '<div class="hop-row"><span class="mono">' + esc(p) + '</span><span class="hop-tag" style="color:#00f5a0;border:1px solid rgba(0,245,160,0.4)">IMPORT</span></div>').join('')
-    : '<div class="sub-meta" style="padding:6px 0">0 local module imports (leaf substrate).</div>';
-
-  document.getElementById('shockwave-inspector').innerHTML =
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-      '<span class="tier-badge tier-' + esc(n.tier) + '">' + esc(n.tier.replace('_', '-')) + '</span>' +
-      '<span class="sub-meta">RISK SCORE: <strong style="color:#fff">' + n.riskScore + '/100</strong></span>' +
-    '</div>' +
-    '<h3 class="mono" style="margin:10px 0 4px;font-size:14.5px;color:#fff">' + esc(n.path) + '</h3>' +
-    '<div class="sub-meta">' + esc(n.domain) + '  //  ' + n.lines + ' LOC  //  ' + n.churn + ' RECENT COMMITS</div>' +
-    '<div class="radar-stage">' + renderRadarSvg(n) + '</div>' +
-    '<div style="font-family:var(--mono);font-size:11px;color:var(--critical);font-weight:700">DEPENDENT FILES · ' + n.blastCount + ' FILES (' + n.blastRadiusPct + '%)</div>' +
-    '<div class="hop-list">' + hopHtml + '</div>' +
-    '<div style="font-family:var(--mono);font-size:11px;color:var(--emerald);font-weight:700;margin-top:14px">DIRECT IMPORTS (' + n.imports.length + ')</div>' +
-    '<div class="hop-list">' + impHtml + '</div>';
-
+let maxFileRows = 100;
+document.getElementById('more-files').addEventListener('click', () => {
+  maxFileRows += 100;
   renderTable();
-}
+});
 
 function renderTable() {
   const q = document.getElementById('search-box').value.trim().toLowerCase();
@@ -1012,7 +868,10 @@ function renderTable() {
   });
 
   const body = document.getElementById('files-tbody');
-  body.innerHTML = filtered.slice(0, 300).map(n => {
+  const count = Math.min(filtered.length, maxFileRows);
+  document.getElementById('file-total').textContent = count + ' of ' + filtered.length + ' matching files';
+  document.getElementById('more-files').hidden = filtered.length <= count;
+  body.innerHTML = filtered.slice(0, count).map(n => {
     const sel = n.path === selectedPath ? ' selected' : '';
     return '<tr class="file-row' + sel + '">' +
       '<td class="mono"><button class="file-link" type="button" data-file="' + esc(n.path) + '">' + esc(n.path) + '</button>' + (n.isOrphan ? ' <span class="tier-badge" style="color:#ffb800;margin-left:6px">ORPHAN</span>' : '') + '</td>' +
@@ -1027,7 +886,7 @@ function renderTable() {
 function renderForensics() {
   const dryEl = document.getElementById('dry-list');
   if (REPORT.dryClusters.length === 0) {
-    dryEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">CLEAN //</span> Zero cross-file duplicate code blocks detected across runtime sources.</div>';
+    dryEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">CLEAN //</span> No duplicate blocks detected in the files read.</div>';
   } else {
     dryEl.innerHTML = REPORT.dryClusters.map(c =>
       '<div class="forensic-card">' +
@@ -1058,7 +917,7 @@ function renderForensics() {
   const orphans = REPORT.nodes.filter(n => n.isOrphan);
   const orpEl = document.getElementById('orphans-list');
   if (orphans.length === 0) {
-    orpEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">ZERO DEAD FILES //</span> Every non-entrypoint runtime module has at least one importer.</div>';
+    orpEl.innerHTML = '<div class="forensic-card"><span style="color:var(--emerald);font-family:var(--mono);font-weight:700">NO CANDIDATES //</span> No unreferenced files detected in this scan.</div>';
   } else {
     orpEl.innerHTML = '<div class="forensic-card"><div class="mono">' +
       orphans.slice(0, 80).map(o => '<div class="hop-row"><span>' + esc(o.path) + '</span><span class="sub-meta">' + o.lines + ' LOC</span></div>').join('') +
@@ -1066,25 +925,6 @@ function renderForensics() {
   }
 }
 
-const graph = document.getElementById('flow-svg-mount');
-document.getElementById('flow-hud-card').addEventListener('click', event => {
-  const button = event.target.closest('[data-impact-file]');
-  if (button) jumpToShockwave(button.dataset.impactFile);
-});
-function activateGraphNode(event) {
-  const node = event.target.closest('[data-file]');
-  if (!node) return;
-  selectFlowNode(node.dataset.file);
-  if (event.type === 'keydown') {
-    [...graph.querySelectorAll('[data-file]')].find(item => item.dataset.file === node.dataset.file)?.focus();
-  }
-}
-graph.addEventListener('click', activateGraphNode);
-graph.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  event.preventDefault();
-  activateGraphNode(event);
-});
 const riskMap = document.getElementById('fish-svg-mount');
 function openRiskFile(event) {
   const node = event.target.closest('[data-file]');
@@ -1104,19 +944,17 @@ document.addEventListener('keydown', event => {
 document.getElementById('files-tbody').addEventListener('click', event => {
   const file = event.target.closest('button[data-file]');
   if (!file) return;
-  inspectFile(file.dataset.file);
-  [...document.querySelectorAll('#files-tbody button[data-file]')].find(item => item.dataset.file === file.dataset.file)?.focus();
+  jumpToShockwave(file.dataset.file);
 });
 
 initHudHeader();
-bindPanZoom('flow-stage', 'flow');
 bindPanZoom('fish-stage', 'fish');
-renderFlowchart();
+flowGraph.load(REPORT);
 renderFishbone();
 renderTable();
 if (selectedPath) inspectFile(selectedPath);
 renderForensics();
-if (!SAMPLE_REPORT) detectLocalEngine();
+detectLocalEngine();
 
 document.getElementById('scan-modal').addEventListener('keydown', event => {
   const close = document.getElementById('scan-modal-close');
