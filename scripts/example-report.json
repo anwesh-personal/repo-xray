@@ -575,5 +575,6 @@
       "from": "src/ui/dashboard.ts",
       "to": "src/services/exports.ts"
     }
-  ]
+  ],
+  "targetUrl": "https://github.com/anwesh-personal/repo-xray"
 }

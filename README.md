@@ -11,13 +11,15 @@ The report describes static imports resolved from the files read. Browser scans 
 
 ## Quick start
 
+The Git field starts with [this repository](https://github.com/anwesh-personal/repo-xray). Select **Analyze repository** to inspect it, or paste a Git URL of your own.
+
 Open `index.html`, paste a public GitHub or GitLab repository URL, and select **Analyze repository**. The Fieldnotes example is available as soon as the page opens. For a local or private repository, run the local engine.
 
 Requires only stock Node.js (`node >= 18`) and `git`. Zero `npm install` needed!
 
 ```bash
-# 1. Clone your fork
-git clone https://github.com/YOUR_USERNAME/repo-xray.git
+# 1. Clone the project
+git clone https://github.com/anwesh-personal/repo-xray.git
 cd repo-xray
 
 # 2. Launch the Live Browser HUD (paste any GitHub/GitLab/Bitbucket URL in the top bar!)
